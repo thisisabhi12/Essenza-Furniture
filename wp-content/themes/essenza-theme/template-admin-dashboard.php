@@ -1,7 +1,7 @@
 <?php
 /**
- * Template Name: Essenza Admin Suite Dashboard
- * Description: High-end bespoke dynamic admin dashboard for managing Essenza Furniture catalog, image uploads, supply chain attributes, and inventory.
+ * Template Name: Essenza Operations Portal
+ * Description: Dedicated private management portal for Essenza Furniture catalog, multi-origin split fulfillment, and inventory.
  *
  * @package Essenza_Theme
  */
@@ -10,11 +10,21 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-$is_authorized = Essenza_Admin_Dashboard::is_admin_authorized();
-$login_error   = get_transient( 'essenza_login_error' );
-if ( $login_error ) {
-    delete_transient( 'essenza_login_error' );
+// Enforce logged-in state and administrator privileges
+if ( ! is_user_logged_in() ) {
+    wp_safe_redirect( wp_login_url( home_url( '/ops-portal/' ) ) );
+    exit;
 }
+
+if ( ! current_user_can( 'manage_woocommerce' ) && ! current_user_can( 'administrator' ) ) {
+    wp_die( 
+        esc_html__( 'Access restricted. You do not have sufficient permissions to view the Essenza Operations Portal.', 'essenza' ), 
+        esc_html__( 'Authorization Required', 'essenza' ), 
+        array( 'response' => 403 ) 
+    );
+}
+
+$is_authorized = true;
 
 // Fetch categories for filter and editor
 $categories = get_terms( [
@@ -38,9 +48,11 @@ $in_stock_count   = 0;
 $out_stock_count  = 0;
 $total_valuation  = 0;
 $origin_counts    = [
-    'in_house'       => 0,
-    'local_supplier' => 0,
-    'overseas_import'=> 0,
+    'warehouse'        => 0,
+    'external_supplier'=> 0,
+    'overseas_import'  => 0,
+    'in_house'         => 0,
+    'local_supplier'   => 0,
 ];
 
 $product_rows = [];
@@ -50,7 +62,9 @@ while ( $products_query->have_posts() ) {
     $pid      = get_the_ID();
     $p_obj    = wc_get_product( $pid );
     $status   = get_post_status( $pid );
-    $origin   = get_post_meta( $pid, '_essenza_origin_type', true ) ?: 'in_house';
+    $origin_raw = get_post_meta( $pid, '_essenza_origin_source', true ) ?: get_post_meta( $pid, '_essenza_origin_type', true );
+    $origin   = $origin_raw ?: 'warehouse';
+    $norm_origin = class_exists( 'Essenza_Fulfillment_Core' ) ? Essenza_Fulfillment_Core::normalize_origin( $origin ) : $origin;
     $price    = floatval( $p_obj ? $p_obj->get_price() : 0 );
     $stock_st = $p_obj ? $p_obj->get_stock_status() : 'instock';
 
@@ -68,7 +82,9 @@ while ( $products_query->have_posts() ) {
 
     $total_valuation += $price;
 
-    if ( isset( $origin_counts[ $origin ] ) ) {
+    if ( isset( $origin_counts[ $norm_origin ] ) ) {
+        $origin_counts[ $norm_origin ]++;
+    } elseif ( isset( $origin_counts[ $origin ] ) ) {
         $origin_counts[ $origin ]++;
     }
 
@@ -84,7 +100,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?php echo $is_authorized ? 'Inventory & Catalog Suite — Essenza Admin' : 'Admin Login — Essenza Suite'; ?></title>
+    <title>Operations Portal — Essenza Suite</title>
     
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -743,12 +759,14 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
         }
 
         .modal-header {
-            padding: 24px 32px;
+            padding: 20px 32px;
             border-bottom: 1px solid var(--border);
             display: flex;
             align-items: center;
             justify-content: space-between;
-            background: rgba(0, 0, 0, 0.2);
+            background: rgba(13, 19, 16, 0.98);
+            flex-shrink: 0;
+            z-index: 10;
         }
         .modal-header h2 {
             font-family: var(--font-serif);
@@ -766,20 +784,74 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             color: var(--text-main);
         }
 
-        .modal-body {
-            padding: 32px;
-            overflow-y: auto;
+        /* Fixed viewport form container: body scrolls, footer is always visible */
+        #product-form {
+            display: flex;
+            flex-direction: column;
             flex: 1;
+            min-height: 0;
+            height: calc(100vh - 75px);
+            overflow: hidden;
         }
 
+        .modal-body {
+            padding: 24px 32px;
+            overflow-y: auto;
+            flex: 1;
+            min-height: 0;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .modal-body::-webkit-scrollbar {
+            width: 8px;
+        }
+        .modal-body::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.25);
+        }
+        .modal-body::-webkit-scrollbar-thumb {
+            background: var(--border-focus);
+            border-radius: 4px;
+        }
+        .modal-body::-webkit-scrollbar-thumb:hover {
+            background: var(--gold);
+        }
+
+        /* Prominently pinned footer: Submit button is ALWAYS visible */
         .modal-footer {
-            padding: 20px 32px;
+            padding: 16px 32px;
             border-top: 1px solid var(--border);
-            background: rgba(0, 0, 0, 0.2);
+            background: rgba(13, 19, 16, 0.98);
+            backdrop-filter: blur(10px);
             display: flex;
             align-items: center;
             justify-content: flex-end;
-            gap: 12px;
+            gap: 16px;
+            flex-shrink: 0;
+            box-shadow: 0 -8px 25px rgba(0, 0, 0, 0.5);
+            z-index: 20;
+        }
+
+        .modal-footer .btn-gold {
+            background: linear-gradient(135deg, var(--gold), var(--gold-dark));
+            color: #0A0E0C;
+            font-weight: 700;
+            font-size: 14px;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            padding: 13px 32px;
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(197, 168, 128, 0.35);
+            transition: all 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            border: none;
+        }
+        .modal-footer .btn-gold:hover {
+            background: linear-gradient(135deg, var(--gold-light), var(--gold));
+            box-shadow: 0 6px 20px rgba(197, 168, 128, 0.5);
+            transform: translateY(-1px);
         }
 
         /* Form Layout inside Drawer */
@@ -808,24 +880,45 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             background: var(--bg-input);
             border: 2px dashed var(--border);
             border-radius: var(--radius-md);
-            padding: 24px;
+            padding: 26px 20px;
             text-align: center;
             cursor: pointer;
-            transition: all 0.2s ease;
+            transition: all 0.22s ease;
             position: relative;
+            user-select: none;
         }
         .image-upload-zone:hover, .image-upload-zone.dragover {
             border-color: var(--gold);
-            background: rgba(197, 168, 128, 0.05);
+            background: rgba(197, 168, 128, 0.08);
+            box-shadow: 0 0 24px rgba(197, 168, 128, 0.2);
+            transform: scale(1.008);
         }
-        .image-upload-zone input[type="file"] {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            opacity: 0;
+        .image-upload-zone.has-file {
+            border-color: var(--green);
+            background: rgba(16, 185, 129, 0.05);
+        }
+        .image-upload-zone .dropzone-content {
+            pointer-events: none;
+        }
+        .btn-browse-file {
+            pointer-events: auto;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 10px;
+            background: rgba(197, 168, 128, 0.12);
+            border: 1px solid var(--gold);
+            color: var(--gold-light);
+            padding: 8px 18px;
+            border-radius: var(--radius-sm);
+            font-size: 13px;
+            font-weight: 600;
             cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .btn-browse-file:hover {
+            background: var(--gold);
+            color: #0D1310;
         }
 
         .preview-container {
@@ -836,11 +929,16 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             background: var(--bg-card);
             border: 1px solid var(--border);
             border-radius: var(--radius-sm);
-            padding: 12px;
+            padding: 14px;
+            animation: fadeInPreview 0.25s ease-out;
+        }
+        @keyframes fadeInPreview {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
         }
         .preview-img {
-            width: 72px;
-            height: 72px;
+            width: 76px;
+            height: 76px;
             object-fit: cover;
             border-radius: var(--radius-sm);
             border: 1px solid var(--border);
@@ -854,14 +952,32 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             display: block;
             color: var(--text-main);
             margin-bottom: 4px;
+            font-size: 13px;
+        }
+        .preview-badge-ok {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            background: #10B981;
+            color: #FFFFFF;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
         }
         .btn-remove-img {
             color: var(--red);
             font-size: 12px;
-            padding: 6px 10px;
+            padding: 8px 14px;
             border-radius: var(--radius-sm);
             background: var(--red-bg);
-            border: 1px solid rgba(239, 68, 68, 0.2);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .btn-remove-img:hover {
+            background: rgba(239, 68, 68, 0.25);
         }
 
         /* Category Checkbox Grid */
@@ -986,73 +1102,88 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
                 display: none;
             }
         }
+        /* -------------------------------------------------------------------------
+           8. MULTI-ORIGIN ORDERS VIEW & FULFILLMENT MODAL
+           ------------------------------------------------------------------------- */
+        .modal-drawer.modal-drawer-wide {
+            max-width: 840px;
+        }
+        .orders-table th,
+        .orders-table td {
+            vertical-align: middle;
+        }
+        .line-item-fulfillment-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 18px 20px;
+            transition: all 0.2s ease;
+        }
+        .line-item-fulfillment-card:hover {
+            border-color: rgba(197, 168, 128, 0.4);
+        }
+        .item-card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            margin-bottom: 14px;
+        }
+        .item-card-header .item-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-main);
+        }
+        .item-card-header .item-meta {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+        .line-item-fulfillment-grid {
+            display: grid;
+            grid-template-columns: 1.4fr 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+        @media (max-width: 700px) {
+            .line-item-fulfillment-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        .item-card-footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding-top: 10px;
+            border-top: 1px dashed rgba(255, 255, 255, 0.05);
+        }
+        .btn-update-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: var(--gold);
+            color: #0A0E0C;
+            border: none;
+            border-radius: var(--radius-sm);
+            padding: 8px 16px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .btn-update-item:hover {
+            background: var(--gold-light);
+            transform: translateY(-1px);
+        }
     </style>
 </head>
 <body>
 
-<?php if ( ! $is_authorized ) : ?>
     <!-- =========================================================================
-         1. SECURE ADMIN LOGIN SCREEN
-         ========================================================================= -->
-    <div class="auth-container">
-        <div class="auth-card">
-            <div class="auth-brand">
-                <h1>ESSENZA</h1>
-                <div class="sub">Architectural Inventory Suite</div>
-            </div>
-
-            <?php if ( ! empty( $login_error ) ) : ?>
-                <div class="auth-alert error">
-                    <span>⚠️</span>
-                    <span><?php echo esc_html( $login_error ); ?></span>
-                </div>
-            <?php elseif ( isset( $_GET['logged_out'] ) ) : ?>
-                <div class="auth-alert success">
-                    <span>✓</span>
-                    <span>Session terminated securely.</span>
-                </div>
-            <?php endif; ?>
-
-            <form method="POST" action="<?php echo esc_url( home_url( '/' . Essenza_Admin_Dashboard::PAGE_SLUG . '/' ) ); ?>">
-                <?php wp_nonce_field( 'essenza_admin_login', 'essenza_login_nonce' ); ?>
-                <input type="hidden" name="essenza_admin_login_action" value="1">
-
-                <div class="form-group">
-                    <label class="form-label" for="username">Administrator Username / Email</label>
-                    <input type="text" id="username" name="username" class="form-control" placeholder="admin or email" required autofocus autocomplete="username">
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label" for="password">Password</label>
-                    <input type="password" id="password" name="password" class="form-control" placeholder="••••••••••••" required autocomplete="current-password">
-                </div>
-
-                <div class="form-group" style="display:flex;align-items:center;justify-content:space-between;">
-                    <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-muted);cursor:pointer;">
-                        <input type="checkbox" name="remember" value="1">
-                        <span>Keep session active</span>
-                    </label>
-                    <a href="<?php echo esc_url( wp_lostpassword_url() ); ?>" style="font-size:12px;">Forgot password?</a>
-                </div>
-
-                <button type="submit" class="btn-gold" style="margin-top:12px;">
-                    <span>Access Management Suite</span>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                        <line x1="5" y1="12" x2="19" y2="12"></line>
-                        <polyline points="12 5 19 12 12 19"></polyline>
-                    </svg>
-                </button>
-            </form>
-
-            <div class="auth-footer">
-                <a href="<?php echo esc_url( home_url( '/' ) ); ?>">&larr; Return to Essenza Public Store</a>
-            </div>
-        </div>
-    </div>
-
-<?php else : ?>
-    <!-- =========================================================================
-         2. AUTHENTICATED ADMIN INVENTORY SUITE
+         AUTHENTICATED OPERATIONS PORTAL (ESSENZA SUITE)
          ========================================================================= -->
     <div class="dash-layout">
         
@@ -1060,7 +1191,13 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
         <header class="dash-nav">
             <div class="nav-brand">
                 <span class="brand-logo">ESSENZA</span>
-                <span class="badge-suite">Inventory Suite</span>
+                <span class="badge-suite">Operations Portal</span>
+            </div>
+
+            <!-- Workspace View Switcher -->
+            <div class="suite-view-switch" style="display:flex;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-sm);padding:4px;gap:4px;">
+                <button type="button" class="btn-view-tab active" id="view-tab-catalog" style="padding:7px 16px;border-radius:4px;font-size:12px;font-weight:600;color:#0A0E0C;background:var(--gold);cursor:pointer;transition:all 0.2s ease;">🛋️ Catalog & Inventory</button>
+                <button type="button" class="btn-view-tab" id="view-tab-orders" style="padding:7px 16px;border-radius:4px;font-size:12px;font-weight:600;color:var(--text-muted);background:none;cursor:pointer;transition:all 0.2s ease;">📦 Multi-Origin Orders</button>
             </div>
 
             <div class="nav-actions">
@@ -1087,6 +1224,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
         <!-- Main Workspace -->
         <main class="dash-content">
             
+            <div id="view-catalog-container">
             <!-- Metrics Summary Cards -->
             <section class="metrics-grid">
                 <div class="metric-card">
@@ -1099,22 +1237,22 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
                 <div class="metric-card">
                     <div class="icon">🟢</div>
                     <div class="label">Sydney Warehouse Stock</div>
-                    <div class="val" id="metric-warehouse"><?php echo esc_html( $origin_counts['in_house'] ); ?></div>
-                    <div class="sub">1–2 Business Days Fast Dispatch</div>
+                    <div class="val" id="metric-warehouse"><?php echo esc_html( ( $origin_counts['warehouse'] ?? 0 ) + ( $origin_counts['in_house'] ?? 0 ) ); ?></div>
+                    <div class="sub">1–3 Business Days Fast Dispatch</div>
                 </div>
 
                 <div class="metric-card">
                     <div class="icon">🔵</div>
-                    <div class="label">Local Australian Makers</div>
-                    <div class="val" id="metric-local"><?php echo esc_html( $origin_counts['local_supplier'] ); ?></div>
+                    <div class="label">Australian Artisan Makers</div>
+                    <div class="val" id="metric-local"><?php echo esc_html( ( $origin_counts['external_supplier'] ?? 0 ) + ( $origin_counts['local_supplier'] ?? 0 ) ); ?></div>
                     <div class="sub">Handcrafted Made-to-Order Pieces</div>
                 </div>
 
                 <div class="metric-card">
                     <div class="icon">🚢</div>
                     <div class="label">Custom Sea Freight Imports</div>
-                    <div class="val" id="metric-import"><?php echo esc_html( $origin_counts['overseas_import'] ); ?></div>
-                    <div class="sub">International Direct Sourcing</div>
+                    <div class="val" id="metric-import"><?php echo esc_html( $origin_counts['overseas_import'] ?? 0 ); ?></div>
+                    <div class="sub">50–75 Days Direct Sea Freight</div>
                 </div>
             </section>
 
@@ -1270,6 +1408,96 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
                     </tbody>
                 </table>
             </div>
+            </div> <!-- /#view-catalog-container -->
+
+            <!-- =========================================================================
+                 ORDERS VIEW CONTAINER (Multi-Origin Split Fulfillment)
+                 ========================================================================= -->
+            <div id="view-orders-container" style="display:none;">
+                <!-- Order Metrics Summary Cards -->
+                <section class="metrics-grid">
+                    <div class="metric-card">
+                        <div class="icon">💳</div>
+                        <div class="label">Master AUD Orders</div>
+                        <div class="val" id="order-metric-total">0</div>
+                        <div class="sub">Single Master Invoice Paid</div>
+                    </div>
+
+                    <div class="metric-card">
+                        <div class="icon">📦</div>
+                        <div class="label">Partial Dispatches</div>
+                        <div class="val" id="order-metric-partial">0</div>
+                        <div class="sub">Items In-Transit / Dispatched</div>
+                    </div>
+
+                    <div class="metric-card">
+                        <div class="icon">🚢</div>
+                        <div class="label">Awaiting Sea Import</div>
+                        <div class="val" id="order-metric-import">0</div>
+                        <div class="sub">China / Italy Freight (50–75 Days)</div>
+                    </div>
+
+                    <div class="metric-card">
+                        <div class="icon">✨</div>
+                        <div class="label">White Glove &amp; Delivered</div>
+                        <div class="val" id="order-metric-delivered">0</div>
+                        <div class="sub">Completed Client Deliveries</div>
+                    </div>
+                </section>
+
+                <!-- Order Action & Filter Toolbar -->
+                <div class="toolbar">
+                    <div class="toolbar-filters">
+                        <!-- Search Orders -->
+                        <div class="search-box">
+                            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="11" cy="11" r="8"></circle>
+                                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                            </svg>
+                            <input type="text" id="filter-order-search" placeholder="Search by Order #, Customer, Email...">
+                        </div>
+
+                        <!-- Master Order Status Filter -->
+                        <select id="filter-order-status" class="filter-select">
+                            <option value="">All Master Order Statuses</option>
+                            <option value="processing">Processing (Paid)</option>
+                            <option value="completed">Completed</option>
+                            <option value="on-hold">On Hold</option>
+                            <option value="pending">Pending Payment</option>
+                        </select>
+                    </div>
+
+                    <!-- Refresh Button -->
+                    <button type="button" class="btn-refresh-orders" id="btn-refresh-orders" style="display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:4px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-main);cursor:pointer;font-size:12px;font-weight:600;">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
+                        </svg>
+                        <span>Refresh Orders</span>
+                    </button>
+                </div>
+
+                <!-- Orders Table -->
+                <div class="table-wrap">
+                    <table class="product-table orders-table" id="orders-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 140px;">Order #</th>
+                                <th>Client Details</th>
+                                <th>Date</th>
+                                <th>Total (AUD)</th>
+                                <th>Origin Breakdown</th>
+                                <th>Master Status</th>
+                                <th style="text-align:right;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="orders-rows-body">
+                            <tr>
+                                <td colspan="7" class="table-empty">Loading orders from database...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
 
         </main>
     </div>
@@ -1332,13 +1560,18 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
                     </div>
 
                     <div class="image-upload-zone" id="drop-zone">
-                        <input type="file" id="field-image" name="product_image" accept="image/jpeg,image/png,image/webp">
-                        <div style="font-size:32px;margin-bottom:8px;">📷</div>
-                        <div style="font-weight:600;font-size:14px;color:var(--gold-light);margin-bottom:4px;">
-                            Drag & Drop product photography here or browse
-                        </div>
-                        <div style="font-size:12px;color:var(--text-muted);">
-                            Supports JPG, PNG, WebP up to 8MB. Recommended square 1:1 ratio (min 1000x1000px).
+                        <input type="file" id="field-image" name="product_image" accept="image/*,.jpg,.jpeg,.png,.webp,.gif,.avif,.jfif,.bmp,.JPG,.JPEG,.PNG,.WEBP,.JFIF" style="display:none;">
+                        <div class="dropzone-content">
+                            <div class="dropzone-icon" id="dropzone-icon" style="font-size:36px;margin-bottom:8px;">📷</div>
+                            <div class="dropzone-text" id="dropzone-text" style="font-weight:600;font-size:14px;color:var(--gold-light);margin-bottom:4px;">
+                                Drag &amp; Drop product photography here or browse
+                            </div>
+                            <div class="dropzone-hint" style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">
+                                Supports JPG, PNG, WebP, JFIF up to 15MB. Recommended square 1:1 ratio (min 1000&times;1000px).
+                            </div>
+                            <button type="button" class="btn-browse-file" id="btn-browse-file">
+                                📁 Browse Photo From Computer
+                            </button>
                         </div>
                     </div>
 
@@ -1346,7 +1579,10 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
                     <div class="preview-container" id="image-preview-wrap" style="display:none;">
                         <img src="" id="image-preview-img" class="preview-img" alt="Preview">
                         <div class="preview-meta">
-                            <strong id="preview-filename">Selected Image</strong>
+                            <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+                                <strong id="preview-filename" style="margin:0;">Selected Image</strong>
+                                <span class="preview-badge-ok">✓ OK READY</span>
+                            </div>
                             <span id="preview-filesize">Image attached</span>
                         </div>
                         <button type="button" class="btn-remove-img" id="btn-remove-img">Remove Image</button>
@@ -1463,6 +1699,14 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
 
                 </div>
 
+                <!-- Inline Modal Alert -->
+                <div id="modal-error-alert" style="display:none;margin:0 24px 16px;padding:12px 16px;border-radius:6px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);color:#EF4444;font-size:13px;line-height:1.5;">
+                    <div style="display:flex;align-items:flex-start;gap:10px;">
+                        <span style="font-size:16px;line-height:1;">⚠️</span>
+                        <div id="modal-error-text" style="flex:1;"></div>
+                    </div>
+                </div>
+
                 <div class="modal-footer">
                     <button type="button" class="btn-link-store" id="btn-cancel-modal">Cancel</button>
                     <button type="submit" class="btn-gold" id="btn-save-product" style="width:auto;padding:12px 28px;">
@@ -1491,6 +1735,48 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
     </div>
 
     <!-- =========================================================================
+         4b. MULTI-ORIGIN ORDER FULFILLMENT SLIDE-OUT DRAWER
+         ========================================================================= -->
+    <div class="modal-backdrop" id="fulfillment-modal">
+        <div class="modal-drawer modal-drawer-wide">
+            <div class="modal-header">
+                <div>
+                    <h2 id="fulfillment-modal-heading" style="margin:0;font-size:1.4rem;">Order Fulfillment Split Manager</h2>
+                    <div id="fulfillment-modal-sub" style="font-size:12px;color:var(--text-muted);margin-top:4px;"></div>
+                </div>
+                <button type="button" class="modal-close" id="btn-close-fulfillment-modal">&times;</button>
+            </div>
+
+            <div class="modal-body" style="padding:24px;">
+                <!-- Master Order Summary Banner -->
+                <div id="fulfillment-order-summary-banner" style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-sm);padding:14px 18px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+                    <div>
+                        <div style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--gold);font-weight:600;">Master Financial Settlement</div>
+                        <div style="font-size:14px;font-weight:600;color:var(--text-main);margin-top:2px;">
+                            ✓ Single Transaction Authorized in AUD (Master Invoice)
+                        </div>
+                    </div>
+                    <div id="fulfillment-invoice-link-wrap"></div>
+                </div>
+
+                <div class="section-divider" style="margin-top:0;">
+                    <span>Independent Line-Item Dispatches</span>
+                </div>
+                <p style="font-size:12px;color:var(--text-muted);margin-bottom:18px;">
+                    Items dispatch separately based on supply origin (Sydney Warehouse, Australian Artisan, or Sea Freight Import). Update lifecycle stages, assign freight carriers, enter tracking references, and optionally dispatch client email updates.
+                </p>
+
+                <!-- Line Items Container -->
+                <div id="fulfillment-items-list" style="display:flex;flex-direction:column;gap:16px;"></div>
+            </div>
+
+            <div class="modal-footer" style="padding:16px 24px;">
+                <button type="button" class="btn-link-store" id="btn-cancel-fulfillment-modal">Close Window</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================================
          5. TOAST NOTIFICATION CONTAINER
          ========================================================================= -->
     <div class="toast-container" id="toast-container"></div>
@@ -1511,6 +1797,9 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
         const btnCloseModal    = document.getElementById('btn-close-modal');
         const btnCancelModal   = document.getElementById('btn-cancel-modal');
         const dropZone         = document.getElementById('drop-zone');
+        const dropzoneIcon     = document.getElementById('dropzone-icon');
+        const dropzoneText     = document.getElementById('dropzone-text');
+        const btnBrowseFile    = document.getElementById('btn-browse-file');
         const fileInput        = document.getElementById('field-image');
         const imagePreviewWrap = document.getElementById('image-preview-wrap');
         const imagePreviewImg  = document.getElementById('image-preview-img');
@@ -1528,6 +1817,10 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
         const catContainer     = document.getElementById('cat-checkboxes-container');
 
         let pendingDeleteId = 0;
+
+        function escapeHtml(str) {
+            return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
 
         // Toast Helper
         function showToast(msg, type = 'success') {
@@ -1549,6 +1842,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
 
         // Open Modal (Create Mode)
         btnOpenCreate.addEventListener('click', () => {
+            currentSelectedFile = null;
             productForm.reset();
             document.getElementById('field-product-id').value = '0';
             fieldRemoveImg.value = '0';
@@ -1556,9 +1850,23 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             saveBtnText.textContent = 'Save & Publish Piece';
             imagePreviewWrap.style.display = 'none';
             imagePreviewImg.src = '';
+
+            const modalAlert = document.getElementById('modal-error-alert');
+            if (modalAlert) modalAlert.style.display = 'none';
+
+            // Reset Dropzone UI
+            if (dropZone) {
+                dropZone.classList.remove('has-file', 'dragover');
+                if (dropzoneIcon) dropzoneIcon.textContent = '📷';
+                if (dropzoneText) dropzoneText.innerHTML = 'Drag &amp; Drop product photography here or browse';
+            }
             
-            // Uncheck categories
-            document.querySelectorAll('input[name="categories[]"]').forEach(cb => cb.checked = false);
+            // Reset and default select first category
+            const catCbs = document.querySelectorAll('input[name="categories[]"]');
+            catCbs.forEach(cb => cb.checked = false);
+            if (catCbs.length > 0) {
+                catCbs[0].checked = true;
+            }
             
             modalBackdrop.classList.add('open');
         });
@@ -1573,48 +1881,138 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             if (e.target === modalBackdrop) closeModal();
         });
 
-        // Image Drag & Drop and Preview
-        dropZone.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            dropZone.classList.add('dragover');
+        // Global Window Drag/Drop Prevention (stops browser from opening dropped files in new tab or showing forbidden icon)
+        window.addEventListener('dragover', (e) => {
+            if (!e.target.closest || !e.target.closest('#drop-zone')) {
+                e.preventDefault();
+                if (e.dataTransfer) {
+                    e.dataTransfer.dropEffect = 'none';
+                }
+            }
+        }, false);
+        window.addEventListener('drop', (e) => {
+            if (!e.target.closest || !e.target.closest('#drop-zone')) {
+                e.preventDefault();
+            }
+        }, false);
+
+        // Click on Dropzone or Browse Button triggers native file picker
+        dropZone.addEventListener('click', (e) => {
+            fileInput.click();
         });
-        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+        if (btnBrowseFile) {
+            btnBrowseFile.addEventListener('click', (e) => {
+                e.stopPropagation();
+                fileInput.click();
+            });
+        }
+
+        // Drop Zone dragover & dragenter with explicit 'copy' effect (shows "+" / OK cursor)
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.dataTransfer) {
+                    e.dataTransfer.dropEffect = 'copy';
+                }
+                dropZone.classList.add('dragover');
+            }, false);
+        });
+
+        // Drop Zone dragleave & dragend
+        ['dragleave', 'dragend'].forEach(eventName => {
+            dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!dropZone.contains(e.relatedTarget)) {
+                    dropZone.classList.remove('dragover');
+                }
+            }, false);
+        });
+
+        // Drop Zone drop handler
         dropZone.addEventListener('drop', (e) => {
             e.preventDefault();
+            e.stopPropagation();
             dropZone.classList.remove('dragover');
-            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-                fileInput.files = e.dataTransfer.files;
-                handleFileSelect(fileInput.files[0]);
+            const dt = e.dataTransfer;
+            if (dt && dt.files && dt.files.length > 0) {
+                handleFileSelect(dt.files[0], dt.files);
             }
-        });
+        }, false);
+
+        // Native file input change
         fileInput.addEventListener('change', () => {
-            if (fileInput.files && fileInput.files[0]) {
-                handleFileSelect(fileInput.files[0]);
+            if (fileInput.files && fileInput.files.length > 0) {
+                handleFileSelect(fileInput.files[0], fileInput.files);
             }
         });
 
-        function handleFileSelect(file) {
-            if (!file.type.match('image.*')) {
-                showToast('Please select a valid image (JPG, PNG, WebP).', 'error');
+        // Robust File Selection & Image Preview Engine
+        let currentSelectedFile = null;
+
+        function handleFileSelect(file, fileList) {
+            if (!file) return;
+            currentSelectedFile = file;
+
+            // Check MIME or extension case-insensitively
+            const validExts = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif', 'jfif', 'bmp'];
+            const ext = (file.name.split('.').pop() || '').toLowerCase();
+            const isImage = (file.type && file.type.startsWith('image/')) || validExts.includes(ext);
+
+            if (!isImage) {
+                showToast('Please select a valid image file (JPG, PNG, WebP, JFIF).', 'error');
                 return;
             }
+
+            if (file.size > 15 * 1024 * 1024) {
+                showToast('Image file exceeds 15MB limit. Please upload a smaller image.', 'error');
+                return;
+            }
+
+            // Sync dropped file to the hidden file input via DataTransfer
+            try {
+                const dt = new DataTransfer();
+                dt.items.add(file);
+                fileInput.files = dt.files;
+            } catch (err) {
+                if (fileList) {
+                    try { fileInput.files = fileList; } catch(e) {}
+                }
+            }
+
             fieldRemoveImg.value = '0';
             previewFilename.textContent = file.name;
-            previewFilesize.textContent = (file.size / 1024 / 1024).toFixed(2) + ' MB';
+            previewFilesize.textContent = (file.size / 1024 / 1024).toFixed(2) + ' MB (Ready)';
 
             const reader = new FileReader();
             reader.onload = (e) => {
                 imagePreviewImg.src = e.target.result;
                 imagePreviewWrap.style.display = 'flex';
+                dropZone.classList.add('has-file');
+                if (dropzoneIcon) dropzoneIcon.textContent = '🖼️';
+                if (dropzoneText) {
+                    dropzoneText.innerHTML = '<span style="color:#10B981;font-weight:700;">✓ Photo OK &amp; Attached:</span> ' + escapeHtml(file.name) + ' <span style="font-size:12px;color:var(--text-muted);text-decoration:underline;">(Click to replace)</span>';
+                }
+                showToast('✓ Photo attached: ' + file.name, 'success');
+            };
+            reader.onerror = () => {
+                showToast('Failed to read selected image.', 'error');
             };
             reader.readAsDataURL(file);
         }
 
-        btnRemoveImg.addEventListener('click', () => {
+        btnRemoveImg.addEventListener('click', (e) => {
+            e.stopPropagation();
+            currentSelectedFile = null;
             fileInput.value = '';
             imagePreviewImg.src = '';
             imagePreviewWrap.style.display = 'none';
             fieldRemoveImg.value = '1';
+            dropZone.classList.remove('has-file');
+            if (dropzoneIcon) dropzoneIcon.textContent = '📷';
+            if (dropzoneText) dropzoneText.innerHTML = 'Drag &amp; Drop product photography here or browse';
+            showToast('Image removed.', 'notice');
         });
 
         // Save / Submit Product Form
@@ -1622,6 +2020,10 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             e.preventDefault();
             
             const btn = document.getElementById('btn-save-product');
+            const modalAlert = document.getElementById('modal-error-alert');
+            const modalAlertText = document.getElementById('modal-error-text');
+            if (modalAlert) modalAlert.style.display = 'none';
+
             btn.disabled = true;
             const originalText = saveBtnText.textContent;
             saveBtnText.textContent = 'Saving to Database...';
@@ -1630,11 +2032,25 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             formData.append('action', 'essenza_admin_save_product');
             formData.append('security', NONCE);
 
+            // Guarantee attached file is sent in payload
+            if (currentSelectedFile) {
+                formData.set('product_image', currentSelectedFile, currentSelectedFile.name);
+            }
+
             fetch(AJAX_URL, {
                 method: 'POST',
-                body: formData
+                body: formData,
+                credentials: 'same-origin'
             })
-            .then(res => res.json())
+            .then(async res => {
+                const text = await res.text();
+                try {
+                    return JSON.parse(text);
+                } catch(e) {
+                    const cleanErr = text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+                    throw new Error(cleanErr.substring(0, 150) || 'Server response error');
+                }
+            })
             .then(data => {
                 btn.disabled = false;
                 saveBtnText.textContent = originalText;
@@ -1643,14 +2059,41 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
                     showToast(data.data.message || 'Product saved successfully!');
                     closeModal();
                     updateOrAddTableRow(data.data.product);
+
+                    // Clear filters so the new piece is guaranteed visible in the table
+                    if (filterSearch) filterSearch.value = '';
+                    if (filterCategory) filterCategory.value = '';
+                    if (filterOrigin) filterOrigin.value = '';
+                    if (filterStatus) filterStatus.value = '';
+                    applyFilters();
+
+                    if (data.data.product && data.data.product.id) {
+                        setTimeout(() => {
+                            const newRow = document.querySelector(`tr[data-id="${data.data.product.id}"]`);
+                            if (newRow) {
+                                newRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            }
+                        }, 120);
+                    }
                 } else {
-                    showToast(data.data.message || 'Failed to save product.', 'error');
+                    const errMsg = (data.data && data.data.message) ? data.data.message : 'Failed to save product.';
+                    showToast(errMsg, 'error');
+                    if (modalAlert && modalAlertText) {
+                        modalAlertText.textContent = errMsg;
+                        modalAlert.style.display = 'block';
+                        modalAlert.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    }
                 }
             })
             .catch(err => {
                 btn.disabled = false;
                 saveBtnText.textContent = originalText;
-                showToast('Network error while saving product.', 'error');
+                const errMsg = err.message || 'Network error while saving product.';
+                showToast(errMsg, 'error');
+                if (modalAlert && modalAlertText) {
+                    modalAlertText.textContent = errMsg;
+                    modalAlert.style.display = 'block';
+                }
             });
         });
 
@@ -1705,8 +2148,18 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
                     previewFilename.textContent = 'Existing Product Photography';
                     previewFilesize.textContent = 'Active Featured Image';
                     imagePreviewWrap.style.display = 'flex';
+                    if (dropZone) {
+                        dropZone.classList.add('has-file');
+                        if (dropzoneIcon) dropzoneIcon.textContent = '🖼️';
+                        if (dropzoneText) dropzoneText.innerHTML = '<span style="color:#C5A059;font-weight:700;">Existing Photo Active:</span> <span style="font-size:12px;color:var(--text-muted);text-decoration:underline;">(Drop or browse to replace)</span>';
+                    }
                 } else {
                     imagePreviewWrap.style.display = 'none';
+                    if (dropZone) {
+                        dropZone.classList.remove('has-file');
+                        if (dropzoneIcon) dropzoneIcon.textContent = '📷';
+                        if (dropzoneText) dropzoneText.innerHTML = 'Drag &amp; Drop product photography here or browse';
+                    }
                 }
 
                 modalBackdrop.classList.add('open');
@@ -1913,6 +2366,12 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             const isNew = !row;
 
             if (isNew) {
+                // If table was showing "No products found", remove placeholder
+                const emptyRow = document.querySelector('#product-rows-body .table-empty');
+                if (emptyRow && emptyRow.closest('tr')) {
+                    emptyRow.closest('tr').remove();
+                }
+
                 row = document.createElement('tr');
                 row.dataset.id = p.id;
                 document.getElementById('product-rows-body').prepend(row);
@@ -1992,8 +2451,330 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             }, 1000);
         }
 
+        // =========================================================================
+        // 7. MULTI-ORIGIN ORDERS CONTROLLER & TAB SWITCHER
+        // =========================================================================
+        const tabCatalog = document.getElementById('view-tab-catalog');
+        const tabOrders = document.getElementById('view-tab-orders');
+        const containerCatalog = document.getElementById('view-catalog-container');
+        const containerOrders = document.getElementById('view-orders-container');
+
+        const fulfillmentModal = document.getElementById('fulfillment-modal');
+        const btnCloseFulfillment = document.getElementById('btn-close-fulfillment-modal');
+        const btnCancelFulfillment = document.getElementById('btn-cancel-fulfillment-modal');
+        const fulfillmentItemsList = document.getElementById('fulfillment-items-list');
+        const fulfillmentModalHeading = document.getElementById('fulfillment-modal-heading');
+        const fulfillmentModalSub = document.getElementById('fulfillment-modal-sub');
+        const fulfillmentInvoiceWrap = document.getElementById('fulfillment-invoice-link-wrap');
+
+        const filterOrderSearch = document.getElementById('filter-order-search');
+        const filterOrderStatus = document.getElementById('filter-order-status');
+        const btnRefreshOrders = document.getElementById('btn-refresh-orders');
+
+        let cachedOrders = [];
+        let itemStatusDefs = {
+            'in_stock': { label: 'In Stock & Allocated', color: '#0284c7', bg: '#e0f2fe' },
+            'supplier_ordered': { label: 'Supplier Order Placed', color: '#6366f1', bg: '#e0e7ff' },
+            'awaiting_import': { label: 'Awaiting Sea Freight Import', color: '#d97706', bg: '#fef3c7' },
+            'in_transit': { label: 'In Transit to Customer', color: '#0d9488', bg: '#ccfbf1' },
+            'ready_for_white_glove': { label: 'White Glove Scheduled', color: '#b45309', bg: '#fef3c7' },
+            'delivered': { label: 'Delivered', color: '#16a34a', bg: '#dcfce7' },
+        };
+
+        function switchView(view) {
+            if (view === 'orders') {
+                if (tabCatalog) {
+                    tabCatalog.classList.remove('active');
+                    tabCatalog.style.background = 'none';
+                    tabCatalog.style.color = 'var(--text-muted)';
+                }
+                if (tabOrders) {
+                    tabOrders.classList.add('active');
+                    tabOrders.style.background = 'var(--gold)';
+                    tabOrders.style.color = '#0A0E0C';
+                }
+                if (containerCatalog) containerCatalog.style.display = 'none';
+                if (containerOrders) containerOrders.style.display = 'block';
+                loadOrders();
+            } else {
+                if (tabOrders) {
+                    tabOrders.classList.remove('active');
+                    tabOrders.style.background = 'none';
+                    tabOrders.style.color = 'var(--text-muted)';
+                }
+                if (tabCatalog) {
+                    tabCatalog.classList.add('active');
+                    tabCatalog.style.background = 'var(--gold)';
+                    tabCatalog.style.color = '#0A0E0C';
+                }
+                if (containerCatalog) containerCatalog.style.display = 'block';
+                if (containerOrders) containerOrders.style.display = 'none';
+            }
+        }
+
+        if (tabCatalog) tabCatalog.addEventListener('click', () => switchView('catalog'));
+        if (tabOrders) tabOrders.addEventListener('click', () => switchView('orders'));
+
+        function loadOrders() {
+            const tbody = document.getElementById('orders-rows-body');
+            if (tbody && cachedOrders.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="table-empty">Loading orders from database...</td></tr>`;
+            }
+
+            const formData = new FormData();
+            formData.append('action', 'essenza_admin_get_orders');
+            formData.append('nonce', NONCE);
+
+            fetch(AJAX_URL, {
+                method: 'POST',
+                body: formData,
+            })
+            .then(r => r.json())
+            .then(res => {
+                if (!res.success) {
+                    showToast(res.data?.message || 'Failed to load orders.', 'error');
+                    return;
+                }
+                cachedOrders = res.data.orders || [];
+                if (res.data.item_statuses) {
+                    itemStatusDefs = res.data.item_statuses;
+                }
+
+                // Update metrics
+                const m = res.data.metrics || {};
+                const elTotal = document.getElementById('order-metric-total');
+                const elPartial = document.getElementById('order-metric-partial');
+                const elImport = document.getElementById('order-metric-import');
+                const elDelivered = document.getElementById('order-metric-delivered');
+                if (elTotal) elTotal.textContent = m.total || cachedOrders.length;
+                if (elPartial) elPartial.textContent = m.partial_dispatch || 0;
+                if (elImport) elImport.textContent = m.awaiting_import || 0;
+                if (elDelivered) elDelivered.textContent = m.delivered || 0;
+
+                renderOrdersTable();
+            })
+            .catch(err => {
+                console.error(err);
+                showToast('Network error while loading orders.', 'error');
+            });
+        }
+
+        function renderOrdersTable() {
+            const tbody = document.getElementById('orders-rows-body');
+            if (!tbody) return;
+
+            const q = (filterOrderSearch ? filterOrderSearch.value : '').trim().toLowerCase();
+            const statusFilter = (filterOrderStatus ? filterOrderStatus.value : '').toLowerCase();
+
+            const filtered = cachedOrders.filter(o => {
+                const matchQ = !q ||
+                    String(o.order_number).toLowerCase().includes(q) ||
+                    String(o.customer_name).toLowerCase().includes(q) ||
+                    String(o.email).toLowerCase().includes(q);
+
+                const matchStatus = !statusFilter || String(o.status).toLowerCase() === statusFilter;
+                return matchQ && matchStatus;
+            });
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="table-empty">No orders found matching filters.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(o => `
+                <tr data-order-id="${o.id}">
+                    <td>
+                        <strong style="color:var(--gold);font-family:monospace;font-size:14px;">#${escapeHtml(o.order_number)}</strong>
+                    </td>
+                    <td>
+                        <div style="font-weight:600;color:var(--text-main);">${escapeHtml(o.customer_name)}</div>
+                        <div style="font-size:12px;color:var(--text-muted);">${escapeHtml(o.email || '')}</div>
+                    </td>
+                    <td style="font-size:12px;color:var(--text-muted);">${escapeHtml(o.date)}</td>
+                    <td>
+                        <div style="font-weight:700;color:var(--text-main);font-size:14px;">${o.total}</div>
+                        <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.5px;color:var(--gold);">Single AUD Charge</div>
+                    </td>
+                    <td>${o.origins_html || '<span style="color:var(--text-muted);font-size:12px;">Standard</span>'}</td>
+                    <td>
+                        <span class="badge badge-status-publish">${escapeHtml(o.status_name)}</span>
+                    </td>
+                    <td style="text-align:right;">
+                        <button type="button" class="btn-action-edit btn-manage-fulfillment" data-order-id="${o.id}">
+                            Manage Fulfillment
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+
+            // Wire manage buttons
+            tbody.querySelectorAll('.btn-manage-fulfillment').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const orderId = parseInt(btn.dataset.orderId);
+                    openFulfillmentModal(orderId);
+                });
+            });
+        }
+
+        if (filterOrderSearch) filterOrderSearch.addEventListener('input', renderOrdersTable);
+        if (filterOrderStatus) filterOrderStatus.addEventListener('change', renderOrdersTable);
+        if (btnRefreshOrders) btnRefreshOrders.addEventListener('click', loadOrders);
+
+        // Open Fulfillment Modal
+        function openFulfillmentModal(orderId) {
+            const order = cachedOrders.find(o => o.id === orderId);
+            if (!order) return;
+
+            fulfillmentModalHeading.textContent = `Order #${order.order_number} Split Fulfillment`;
+            fulfillmentModalSub.innerHTML = `Client: <strong>${escapeHtml(order.customer_name)}</strong> &bull; Total: <strong>${order.total} AUD</strong> &bull; ${escapeHtml(order.date)}`;
+
+            // Master invoice link
+            fulfillmentInvoiceWrap.innerHTML = `
+                <a href="<?php echo esc_url( home_url( '/' ) ); ?>?essenza_action=tax_invoice&order_id=${order.id}" target="_blank" class="btn-link-store" style="font-size:12px;display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border:1px solid var(--border);border-radius:4px;">
+                    <span>Master Tax Invoice (ABN) ↗</span>
+                </a>
+            `;
+
+            // Populate Line Items
+            if (!order.items || order.items.length === 0) {
+                fulfillmentItemsList.innerHTML = `<div style="color:var(--text-muted);text-align:center;padding:24px;">No physical line items in this order.</div>`;
+            } else {
+                fulfillmentItemsList.innerHTML = order.items.map(item => {
+                    const statusOptions = Object.keys(itemStatusDefs).map(key => {
+                        const def = itemStatusDefs[key];
+                        const sel = item.status === key ? 'selected' : '';
+                        return `<option value="${key}" ${sel}>${escapeHtml(def.label)}</option>`;
+                    }).join('');
+
+                    return `
+                        <div class="line-item-fulfillment-card" id="item-card-${item.id}">
+                            <div class="item-card-header">
+                                <div>
+                                    <div class="item-title">${escapeHtml(item.name)} <span style="font-weight:400;color:var(--text-muted);">&times; ${item.qty}</span></div>
+                                    <div class="item-meta">Line Item Total: ${item.total}</div>
+                                </div>
+                                <div>
+                                    ${item.origin_badge || ''}
+                                </div>
+                            </div>
+
+                            <div class="line-item-fulfillment-grid">
+                                <div class="form-group" style="margin-bottom:0;">
+                                    <label class="form-label" style="font-size:11px;">Fulfillment Stage (1 of 6)</label>
+                                    <select class="form-control item-field-status" data-item-id="${item.id}" style="font-size:12px;">
+                                        ${statusOptions}
+                                    </select>
+                                </div>
+                                <div class="form-group" style="margin-bottom:0;">
+                                    <label class="form-label" style="font-size:11px;">Carrier Name</label>
+                                    <input type="text" class="form-control item-field-carrier" data-item-id="${item.id}" value="${escapeHtml(item.carrier || '')}" placeholder="e.g. Australia Post / Direct Freight" style="font-size:12px;">
+                                </div>
+                                <div class="form-group" style="margin-bottom:0;">
+                                    <label class="form-label" style="font-size:11px;">Tracking Number / URL</label>
+                                    <input type="text" class="form-control item-field-tracking" data-item-id="${item.id}" value="${escapeHtml(item.tracking || '')}" placeholder="e.g. AP12345678AU" style="font-size:12px;">
+                                </div>
+                            </div>
+
+                            <div class="item-card-footer">
+                                <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-muted);cursor:pointer;">
+                                    <input type="checkbox" class="item-field-notify" data-item-id="${item.id}">
+                                    <span>Send dispatch email update to ${escapeHtml(order.customer_name)}</span>
+                                </label>
+                                <button type="button" class="btn-update-item btn-save-line-item" data-order-id="${order.id}" data-item-id="${item.id}">
+                                    <span>Update Item Status</span>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+                // Wire save buttons
+                fulfillmentItemsList.querySelectorAll('.btn-save-line-item').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const ordId = parseInt(btn.dataset.orderId);
+                        const itmId = parseInt(btn.dataset.itemId);
+                        saveLineItemFulfillment(ordId, itmId, btn);
+                    });
+                });
+            }
+
+            fulfillmentModal.classList.add('open');
+        }
+
+        function closeFulfillmentModal() {
+            fulfillmentModal.classList.remove('open');
+        }
+
+        if (btnCloseFulfillment) btnCloseFulfillment.addEventListener('click', closeFulfillmentModal);
+        if (btnCancelFulfillment) btnCancelFulfillment.addEventListener('click', closeFulfillmentModal);
+
+        function saveLineItemFulfillment(orderId, itemId, btn) {
+            const card = document.getElementById(`item-card-${itemId}`);
+            if (!card) return;
+
+            const statusSel = card.querySelector(`.item-field-status`);
+            const carrierInput = card.querySelector(`.item-field-carrier`);
+            const trackingInput = card.querySelector(`.item-field-tracking`);
+            const notifyCheckbox = card.querySelector(`.item-field-notify`);
+
+            btn.disabled = true;
+            const originalText = btn.innerHTML;
+            btn.innerHTML = `<span>Saving...</span>`;
+
+            const formData = new FormData();
+            formData.append('action', 'essenza_admin_update_order_item_fulfillment');
+            formData.append('nonce', NONCE);
+            formData.append('order_id', orderId);
+            formData.append('item_id', itemId);
+            formData.append('status', statusSel ? statusSel.value : 'in_stock');
+            formData.append('carrier', carrierInput ? carrierInput.value.trim() : '');
+            formData.append('tracking', trackingInput ? trackingInput.value.trim() : '');
+            if (notifyCheckbox && notifyCheckbox.checked) {
+                formData.append('notify_customer', '1');
+            }
+
+            fetch(AJAX_URL, {
+                method: 'POST',
+                body: formData,
+            })
+            .then(r => r.json())
+            .then(res => {
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+
+                if (!res.success) {
+                    showToast(res.data?.message || 'Error updating line item.', 'error');
+                    return;
+                }
+
+                showToast(res.data.message || 'Line item updated successfully.');
+
+                // Update cached order
+                if (res.data.order) {
+                    const idx = cachedOrders.findIndex(o => o.id === orderId);
+                    if (idx !== -1) {
+                        cachedOrders[idx] = res.data.order;
+                    }
+                    renderOrdersTable();
+                }
+
+                // Highlight card
+                card.style.borderColor = 'var(--gold)';
+                card.style.background = 'rgba(197, 168, 128, 0.08)';
+                setTimeout(() => {
+                    card.style.borderColor = '';
+                    card.style.background = '';
+                }, 1200);
+            })
+            .catch(err => {
+                console.error(err);
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+                showToast('Network error while updating line item.', 'error');
+            });
+        }
+
     })();
     </script>
-<?php endif; ?>
 </body>
 </html>

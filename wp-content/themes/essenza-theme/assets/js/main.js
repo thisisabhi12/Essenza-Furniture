@@ -57,6 +57,19 @@
             $(document.body).on('removed_from_cart', function() {
                 // WooCommerce automatically refreshes fragments
             });
+
+            // 7. My Account unified auth tab switching
+            $(document).on('click', '.auth-tab-btn', function(e) {
+                e.preventDefault();
+                const $btn = $(this);
+                const targetTab = $btn.data('tab');
+
+                $('.auth-tab-btn').removeClass('active').attr('aria-selected', 'false');
+                $('.essenza-auth-pane').removeClass('active');
+
+                $btn.addClass('active').attr('aria-selected', 'true');
+                $('#pane-' + targetTab).addClass('active');
+            });
         },
 
         openDrawer: function() {

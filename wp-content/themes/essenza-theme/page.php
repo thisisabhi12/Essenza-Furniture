@@ -6,10 +6,12 @@
  * @package Essenza_Theme
  */
 
-get_header(); ?>
+get_header(); 
+$container_pad_top = is_account_page() ? '36px' : '50px';
+?>
 
 <main id="primary" class="site-main">
-    <div class="essenza-container" style="padding-top:60px;padding-bottom:100px;">
+    <div class="essenza-container" style="padding-top:<?php echo esc_attr( $container_pad_top ); ?>;padding-bottom:80px;">
         <?php
         while ( have_posts() ) :
             the_post();

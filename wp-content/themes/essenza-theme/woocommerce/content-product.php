@@ -31,26 +31,53 @@ if ( empty( $lead_label ) ) {
         default           => __( 'In Stock &bull; Dispatches in 1–2 days', 'essenza-theme' ),
     };
 }
+
+// Badge determination: 'In Stock' vs 'Made to Order'
+$stock_status = $product->get_stock_status();
+if ( 'outofstock' === $stock_status || 'onbackorder' === $stock_status || 'overseas_import' === $origin ) {
+    $badge_text  = __( 'Made to Order', 'essenza-theme' );
+    $badge_class = 'origin-overseas_import badge-made-to-order';
+    $badge_icon  = '🔨';
+} elseif ( 'local_supplier' === $origin ) {
+    $badge_text  = __( 'Made to Order', 'essenza-theme' );
+    $badge_class = 'origin-local_supplier badge-made-to-order';
+    $badge_icon  = '🏭';
+} else {
+    $badge_text  = __( 'In Stock', 'essenza-theme' );
+    $badge_class = 'origin-in_house badge-in-stock';
+    $badge_icon  = '⚡';
+}
 ?>
 
-<div <?php wc_product_class( 'essenza-product-card', $product ); ?>>
+<li <?php wc_product_class( 'product-card essenza-product-card', $product ); ?>>
     
-    <!-- Thumbnail Container (1:1 Aspect Ratio) -->
-    <div class="essenza-card-thumb-wrap">
+    <!-- Image Container (1:1 Fixed Aspect Ratio, Overflow Hidden) -->
+    <div class="product-image-container essenza-card-thumb-wrap">
         
-        <!-- Sourcing Origin Badge -->
-        <?php echo essenza_get_product_origin_badge( $product_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+        <!-- Sourcing & Stock Badge (Anchored via Position Absolute) -->
+        <span class="product-badge essenza-origin-badge <?php echo esc_attr( $badge_class ); ?>">
+            <span class="badge-icon" aria-hidden="true"><?php echo esc_html( $badge_icon ); ?></span>
+            <span class="badge-text"><?php echo esc_html( $badge_text ); ?></span>
+        </span>
 
         <a href="<?php echo esc_url( $permalink ); ?>" class="essenza-card-img-link" tabindex="-1" aria-hidden="true">
             <?php
-            if ( has_post_thumbnail( $product_id ) ) {
-                echo get_the_post_thumbnail( $product_id, 'woocommerce_thumbnail', [
+            $thumb_id = get_post_thumbnail_id( $product_id ) ?: ( $product ? $product->get_image_id() : 0 );
+            if ( $thumb_id ) {
+                $img_html = wp_get_attachment_image( $thumb_id, 'woocommerce_thumbnail', false, [
                     'alt'   => esc_attr( $title ),
-                    'class' => 'essenza-product-thumb',
+                    'class' => 'product-image essenza-product-thumb',
                 ] );
+                if ( empty( $img_html ) ) {
+                    $img_html = wp_get_attachment_image( $thumb_id, 'full', false, [
+                        'alt'   => esc_attr( $title ),
+                        'class' => 'product-image essenza-product-thumb',
+                    ] );
+                }
+                echo $img_html;
             } else {
                 // Fallback elegant placeholder
-                echo '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#f5f3ef;color:#9ca3af;font-size:32px;">🛋️</div>';
+                echo '<div class="product-image-placeholder" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#f5f3ef;color:#9ca3af;font-size:32px;">🛋️</div>';
             }
             ?>
         </a>
@@ -79,20 +106,20 @@ if ( empty( $lead_label ) ) {
         </div>
     </div>
 
-    <!-- Card Body -->
-    <div class="essenza-card-body">
-        <h3 class="essenza-card-title">
+    <!-- Product Info Container (Vertically Stacked Details) -->
+    <div class="product-info essenza-card-body">
+        <h3 class="product-title essenza-card-title">
             <a href="<?php echo esc_url( $permalink ); ?>"><?php echo esc_html( $title ); ?></a>
         </h3>
         
-        <div class="essenza-card-price">
+        <div class="product-price essenza-card-price">
             <?php echo wp_kses_post( $price_html ); ?>
         </div>
 
-        <div class="essenza-card-lead-preview">
-            <span>🚚</span>
-            <span><?php echo esc_html( $lead_label ); ?></span>
+        <div class="product-dispatch essenza-card-lead-preview">
+            <span class="dispatch-icon">🚚</span>
+            <span class="dispatch-text"><?php echo esc_html( $lead_label ); ?></span>
         </div>
     </div>
 
-</div>
+</li>

@@ -10,23 +10,24 @@ $query = new WP_Query( [
 
 echo "LIVE WOOCOMMERCE CATALOG INVENTORY:\n";
 echo str_repeat( '=', 85 ) . "\n";
-printf( "%-4s | %-36s | %-12s | %-10s | %-12s\n", "ID", "Product Title", "Origin", "Price", "Has Image?" );
+printf( "%-4s | %-32s | %-14s | %-10s | %-10s\n", "ID", "Product Title", "SKU", "Origin", "Price" );
 echo str_repeat( '-', 85 ) . "\n";
 
 while ( $query->have_posts() ) {
     $query->the_post();
     $pid    = get_the_ID();
+    $p_obj  = wc_get_product( $pid );
     $origin = get_post_meta( $pid, '_essenza_origin_type', true ) ?: 'in_house';
-    $price  = get_post_meta( $pid, '_price', true );
-    $has_img= has_post_thumbnail( $pid ) ? 'YES (ID: ' . get_post_thumbnail_id( $pid ) . ')' : 'NO';
+    $sku    = $p_obj ? $p_obj->get_sku() : '';
+    $price  = $p_obj ? $p_obj->get_price() : 0;
 
-    printf( "%-4d | %-36s | %-12s | $%-9.2f | %-12s\n",
+    printf( "%-4d | %-32s | %-14s | %-10s | $%-9.2f\n",
         $pid,
-        substr( get_the_title(), 0, 36 ),
+        substr( get_the_title(), 0, 32 ),
+        $sku ?: '—',
         $origin,
-        floatval( $price ),
-        $has_img
+        floatval( $price )
     );
-    echo "     URL: " . get_permalink() . "\n";
 }
 echo str_repeat( '=', 85 ) . "\n";
+exit(0);

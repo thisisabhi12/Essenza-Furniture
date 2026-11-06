@@ -81,20 +81,24 @@ function essenza_enqueue_assets() {
         null
     );
 
-    // 2. Main Theme Stylesheet
+    // 2. Main Theme Stylesheet (Auto Cache-Busting via filemtime)
+    $style_path = get_stylesheet_directory() . '/style.css';
+    $style_ver  = file_exists( $style_path ) ? (string) filemtime( $style_path ) : '1.0.1';
     wp_enqueue_style(
         'essenza-theme-style',
         get_stylesheet_uri(),
         [ 'essenza-google-fonts' ],
-        '1.0.0'
+        $style_ver
     );
 
     // 3. Theme JavaScript & Off-Canvas Cart Controller
+    $js_path = get_template_directory() . '/assets/js/main.js';
+    $js_ver  = file_exists( $js_path ) ? (string) filemtime( $js_path ) : '1.0.1';
     wp_enqueue_script(
         'essenza-main-js',
         get_template_directory_uri() . '/assets/js/main.js',
         [ 'jquery' ],
-        '1.0.0',
+        $js_ver,
         true
     );
 
@@ -132,33 +136,117 @@ function essenza_cart_fragments( $fragments ) {
 add_filter( 'woocommerce_add_to_cart_fragments', 'essenza_cart_fragments' );
 
 /**
- * Helper: Render Sourcing Origin Badge (Inherited from essenza-fulfillment-core plugin)
+ * Helper: Render Sourcing Origin Badge (Synchronized with Essenza Fulfillment Core)
  */
 function essenza_get_product_origin_badge( $product_id ) {
-    $origin = get_post_meta( $product_id, '_essenza_origin_type', true ) ?: 'in_house';
-    $label  = get_post_meta( $product_id, '_essenza_lead_time_label', true );
+    $origin_raw = get_post_meta( $product_id, '_essenza_origin_source', true ) ?: get_post_meta( $product_id, '_essenza_origin_type', true ) ?: 'warehouse';
 
-    $origin_name = match ( $origin ) {
-        'overseas_import' => __( 'Custom Import', 'essenza-theme' ),
-        'local_supplier'  => __( 'Local Workshop', 'essenza-theme' ),
-        default           => __( 'In Stock', 'essenza-theme' ),
+    if ( class_exists( 'Essenza_Fulfillment_Core' ) ) {
+        $info = Essenza_Fulfillment_Core::get_origin_info( $origin_raw );
+        return sprintf(
+            '<span class="essenza-origin-badge origin-%s">%s %s</span>',
+            esc_attr( $info['key'] ),
+            esc_html( $info['icon'] ),
+            esc_html( $info['short_title'] )
+        );
+    }
+
+    $origin = match ( $origin_raw ) {
+        'overseas_import', 'import'           => 'overseas_import',
+        'external_supplier', 'local_supplier' => 'external_supplier',
+        default                               => 'warehouse',
+    };
+
+    $name = match ( $origin ) {
+        'overseas_import'   => __( 'Custom Import', 'essenza-theme' ),
+        'external_supplier' => __( 'Artisan Order', 'essenza-theme' ),
+        default             => __( 'In Stock', 'essenza-theme' ),
     };
 
     $icon = match ( $origin ) {
-        'overseas_import' => '🚢',
-        'local_supplier'  => '🏭',
-        default           => '⚡',
+        'overseas_import'   => '🚢',
+        'external_supplier' => '🔨',
+        default             => '⚡',
     };
 
     return sprintf(
         '<span class="essenza-origin-badge origin-%s">%s %s</span>',
         esc_attr( $origin ),
         esc_html( $icon ),
-        esc_html( $origin_name )
+        esc_html( $name )
     );
 }
+
+/**
+ * Currency Normalization: Force Australian Dollars (AUD / $)
+ */
+function essenza_force_aud_currency( $currency ) {
+    return 'AUD';
+}
+add_filter( 'woocommerce_currency', 'essenza_force_aud_currency', 999 );
+
+function essenza_force_aud_symbol( $currency_symbol, $currency ) {
+    if ( 'AUD' === $currency ) {
+        return '$';
+    }
+    return $currency_symbol;
+}
+add_filter( 'woocommerce_currency_symbol', 'essenza_force_aud_symbol', 999, 2 );
+
+function essenza_force_aud_price_format( $format, $currency_pos ) {
+    return '$%2$s AUD';
+}
+add_filter( 'woocommerce_price_format', 'essenza_force_aud_price_format', 999, 2 );
+
+/**
+ * Enable Client Registration on My Account Page by Default
+ */
+function essenza_enable_myaccount_registration() {
+    return 'yes';
+}
+add_filter( 'pre_option_woocommerce_enable_myaccount_registration', 'essenza_enable_myaccount_registration' );
+
+/**
+ * Permanently Disable WooCommerce Coming Soon / Launch Restrictions
+ */
+add_filter( 'pre_option_woocommerce_coming_soon', static fn() => 'no', 1 );
+add_filter( 'pre_option_woocommerce_store_pages_only', static fn() => 'no', 1 );
+add_filter( 'woocommerce_coming_soon_exclude', '__return_true', 999 );
+
+/**
+ * Customize My Account Menu Items (Remove Downloads, Polish Labels for Luxury Furniture)
+ */
+function essenza_customize_account_menu_items( $items ) {
+    unset( $items['downloads'] ); // Remove irrelevant digital downloads for physical furniture store
+
+    if ( isset( $items['dashboard'] ) ) {
+        $items['dashboard'] = __( 'Dashboard', 'essenza-theme' );
+    }
+    if ( isset( $items['orders'] ) ) {
+        $items['orders'] = __( 'Commissions & Orders', 'essenza-theme' );
+    }
+    if ( isset( $items['edit-address'] ) ) {
+        $items['edit-address'] = __( 'Delivery Addresses', 'essenza-theme' );
+    }
+    if ( isset( $items['edit-account'] ) ) {
+        $items['edit-account'] = __( 'Account Security', 'essenza-theme' );
+    }
+    if ( isset( $items['customer-logout'] ) ) {
+        $items['customer-logout'] = __( 'Sign Out', 'essenza-theme' );
+    }
+
+    return $items;
+}
+add_filter( 'woocommerce_account_menu_items', 'essenza_customize_account_menu_items', 99 );
 
 /**
  * Load Enterprise Admin Dashboard Management Suite
  */
 require_once get_template_directory() . '/inc/class-essenza-admin-dashboard.php';
+
+/**
+ * Ensure Multi-Origin Fulfillment Core Engine is Initialized
+ */
+if ( ! class_exists( 'Essenza_Fulfillment_Core' ) && file_exists( WP_PLUGIN_DIR . '/essenza-fulfillment-core/essenza-fulfillment-core.php' ) ) {
+    require_once WP_PLUGIN_DIR . '/essenza-fulfillment-core/essenza-fulfillment-core.php';
+}

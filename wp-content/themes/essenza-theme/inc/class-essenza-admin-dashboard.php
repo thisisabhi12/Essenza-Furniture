@@ -14,7 +14,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Essenza_Admin_Dashboard {
 
-    const PAGE_SLUG = 'admin-dashboard';
+    const PAGE_SLUG  = 'ops-portal';
+    const ALIAS_SLUG = 'admin-inventory-suite';
 
     /**
      * Initialize hooks
@@ -23,7 +24,7 @@ class Essenza_Admin_Dashboard {
         // Auto-provision admin dashboard page on init
         add_action( 'init', [ __CLASS__, 'provision_dashboard_page' ] );
 
-        // Dedicated template loader
+        // Dedicated template loader & route isolation
         add_filter( 'template_include', [ __CLASS__, 'route_dashboard_template' ] );
 
         // Handle Admin Login submission
@@ -39,6 +40,10 @@ class Essenza_Admin_Dashboard {
         add_action( 'wp_ajax_essenza_admin_toggle_featured', [ __CLASS__, 'ajax_toggle_featured' ] );
         add_action( 'wp_ajax_essenza_admin_add_category', [ __CLASS__, 'ajax_add_category' ] );
         add_action( 'wp_ajax_essenza_admin_get_product_data', [ __CLASS__, 'ajax_get_product_data' ] );
+
+        // AJAX Split-Fulfillment Order Endpoints
+        add_action( 'wp_ajax_essenza_admin_get_orders', [ __CLASS__, 'ajax_get_orders' ] );
+        add_action( 'wp_ajax_essenza_admin_update_order_item_fulfillment', [ __CLASS__, 'ajax_update_order_item_fulfillment' ] );
     }
 
     /**
@@ -55,30 +60,51 @@ class Essenza_Admin_Dashboard {
     }
 
     /**
-     * Ensure the /admin-dashboard/ page exists in the database
+     * Ensure the /ops-portal/ page exists in the database
      */
     public static function provision_dashboard_page() {
         $page = get_page_by_path( self::PAGE_SLUG );
         if ( ! $page ) {
-            $page_id = wp_insert_post( [
-                'post_title'     => 'Essenza Admin Suite',
-                'post_name'      => self::PAGE_SLUG,
-                'post_status'    => 'publish',
-                'post_type'      => 'page',
-                'comment_status' => 'closed',
-            ] );
+            // Check if legacy page exists and update slug, or create new
+            $legacy_page = get_page_by_path( 'admin-dashboard' );
+            if ( $legacy_page ) {
+                wp_update_post( [
+                    'ID'        => $legacy_page->ID,
+                    'post_name' => self::PAGE_SLUG,
+                    'post_title'=> 'Essenza Operations Portal',
+                ] );
+                update_post_meta( $legacy_page->ID, '_wp_page_template', 'template-admin-dashboard.php' );
+            } else {
+                $page_id = wp_insert_post( [
+                    'post_title'     => 'Essenza Operations Portal',
+                    'post_name'      => self::PAGE_SLUG,
+                    'post_status'    => 'publish',
+                    'post_type'      => 'page',
+                    'comment_status' => 'closed',
+                ] );
 
-            if ( $page_id && ! is_wp_error( $page_id ) ) {
-                update_post_meta( $page_id, '_wp_page_template', 'template-admin-dashboard.php' );
+                if ( $page_id && ! is_wp_error( $page_id ) ) {
+                    update_post_meta( $page_id, '_wp_page_template', 'template-admin-dashboard.php' );
+                }
             }
         }
     }
 
     /**
-     * Intercept and load the custom dashboard template
+     * Intercept and load the custom dashboard template exclusively on private endpoints
      */
     public static function route_dashboard_template( $template ) {
-        if ( is_page( self::PAGE_SLUG ) || ( isset( $_SERVER['REQUEST_URI'] ) && strpos( $_SERVER['REQUEST_URI'], '/' . self::PAGE_SLUG ) !== false ) ) {
+        $uri = $_SERVER['REQUEST_URI'] ?? '';
+
+        // Safely redirect legacy /admin-dashboard/ requests to /ops-portal/
+        if ( is_page( 'admin-dashboard' ) || strpos( $uri, '/admin-dashboard' ) !== false ) {
+            wp_safe_redirect( home_url( '/' . self::PAGE_SLUG . '/' ), 301 );
+            exit;
+        }
+
+        if ( is_page( self::PAGE_SLUG ) || is_page( self::ALIAS_SLUG ) || 
+             strpos( $uri, '/' . self::PAGE_SLUG ) !== false || 
+             strpos( $uri, '/' . self::ALIAS_SLUG ) !== false ) {
             $custom_template = get_template_directory() . '/template-admin-dashboard.php';
             if ( file_exists( $custom_template ) ) {
                 return $custom_template;
@@ -157,38 +183,58 @@ class Essenza_Admin_Dashboard {
         $slug       = sanitize_title( wp_unslash( $_POST['slug'] ?? '' ) );
         $desc       = wp_kses_post( wp_unslash( $_POST['description'] ?? '' ) );
         $short_desc = wp_kses_post( wp_unslash( $_POST['short_description'] ?? '' ) );
-        $reg_price  = sanitize_text_field( wp_unslash( $_POST['regular_price'] ?? '' ) );
-        $sale_price = sanitize_text_field( wp_unslash( $_POST['sale_price'] ?? '' ) );
-        $sku        = sanitize_text_field( wp_unslash( $_POST['sku'] ?? '' ) );
+
+        // Sanitize price inputs (strip currency symbols, spaces, commas)
+        $raw_reg_price  = sanitize_text_field( wp_unslash( $_POST['regular_price'] ?? '' ) );
+        $reg_price      = preg_replace( '/[^0-9.]/', '', $raw_reg_price );
+        if ( '' === $reg_price || ! is_numeric( $reg_price ) || floatval( $reg_price ) < 0 ) {
+            $reg_price = '0.00';
+        }
+
+        $raw_sale_price = sanitize_text_field( wp_unslash( $_POST['sale_price'] ?? '' ) );
+        $sale_price     = preg_replace( '/[^0-9.]/', '', $raw_sale_price );
+        if ( '' !== $sale_price && ( ! is_numeric( $sale_price ) || floatval( $sale_price ) < 0 || floatval( $sale_price ) >= floatval( $reg_price ) ) ) {
+            $sale_price = ''; // Clear sale price if invalid or not lower than regular price
+        }
+
+        $sku          = sanitize_text_field( wp_unslash( $_POST['sku'] ?? '' ) );
         $stock_status = in_array( $_POST['stock_status'] ?? '', [ 'instock', 'outofstock', 'onbackorder' ], true ) ? $_POST['stock_status'] : 'instock';
         $manage_stock = ! empty( $_POST['manage_stock'] );
-        $stock_qty  = isset( $_POST['stock_quantity'] ) && '' !== $_POST['stock_quantity'] ? intval( $_POST['stock_quantity'] ) : null;
-        $status     = in_array( $_POST['status'] ?? '', [ 'publish', 'draft' ], true ) ? $_POST['status'] : 'publish';
-        $featured   = ! empty( $_POST['is_featured'] );
+        $stock_qty    = isset( $_POST['stock_quantity'] ) && '' !== $_POST['stock_quantity'] ? intval( $_POST['stock_quantity'] ) : null;
+        $status       = in_array( $_POST['status'] ?? '', [ 'publish', 'draft' ], true ) ? $_POST['status'] : 'publish';
+        $featured     = ! empty( $_POST['is_featured'] );
 
         // Essenza Supply Chain Metadata
-        $origin     = in_array( $_POST['origin_type'] ?? '', [ 'in_house', 'local_supplier', 'overseas_import' ], true ) ? $_POST['origin_type'] : 'in_house';
-        $lead_label = sanitize_text_field( wp_unslash( $_POST['lead_time_label'] ?? '' ) );
-        $lead_min   = isset( $_POST['lead_time_min_days'] ) ? absint( $_POST['lead_time_min_days'] ) : 1;
-        $lead_max   = isset( $_POST['lead_time_max_days'] ) ? absint( $_POST['lead_time_max_days'] ) : 3;
+        $origin       = in_array( $_POST['origin_type'] ?? '', [ 'in_house', 'local_supplier', 'overseas_import' ], true ) ? $_POST['origin_type'] : 'in_house';
+        $lead_label   = sanitize_text_field( wp_unslash( $_POST['lead_time_label'] ?? '' ) );
+        $lead_min     = isset( $_POST['lead_time_min_days'] ) ? absint( $_POST['lead_time_min_days'] ) : 1;
+        $lead_max     = isset( $_POST['lead_time_max_days'] ) ? absint( $_POST['lead_time_max_days'] ) : 3;
         $freight_tier = sanitize_text_field( wp_unslash( $_POST['freight_tier'] ?? 'standard_parcel' ) );
-        $cubic_m3   = isset( $_POST['cubic_meters'] ) ? floatval( $_POST['cubic_meters'] ) : 0.0;
+        $cubic_m3     = isset( $_POST['cubic_meters'] ) ? floatval( $_POST['cubic_meters'] ) : 0.0;
 
         // Categories
-        $categories = isset( $_POST['categories'] ) ? array_map( 'absint', (array) $_POST['categories'] ) : [];
+        $categories   = isset( $_POST['categories'] ) ? array_map( 'absint', (array) $_POST['categories'] ) : [];
 
         // Basic Validation
         if ( empty( $title ) ) {
             wp_send_json_error( [ 'message' => __( 'Product name is required.', 'essenza-theme' ) ] );
         }
 
-        if ( '' === $reg_price || ! is_numeric( $reg_price ) || floatval( $reg_price ) < 0 ) {
-            wp_send_json_error( [ 'message' => __( 'A valid regular price (AUD) is required.', 'essenza-theme' ) ] );
+        // Auto-generate unique SKU if empty or resolve conflicts gracefully
+        if ( empty( $sku ) ) {
+            $prefix = strtoupper( substr( preg_replace( '/[^A-Za-z0-9]/', '', $title ), 0, 4 ) );
+            if ( empty( $prefix ) ) {
+                $prefix = 'ESS';
+            }
+            $sku = 'ESS-' . $prefix . '-' . rand( 100, 999 );
+        } else {
+            $existing_sku_id = wc_get_product_id_by_sku( $sku );
+            if ( $existing_sku_id && $existing_sku_id !== $product_id ) {
+                $sku .= '-' . rand( 10, 99 );
+            }
         }
 
-        if ( '' !== $sale_price && ( ! is_numeric( $sale_price ) || floatval( $sale_price ) < 0 ) ) {
-            wp_send_json_error( [ 'message' => __( 'Sale price must be a valid positive number.', 'essenza-theme' ) ] );
-        }
+        $is_new = ( $product_id === 0 );
 
         // Post array for WordPress
         $post_data = [
@@ -218,43 +264,69 @@ class Essenza_Admin_Dashboard {
             wp_set_object_terms( $product_id, 'simple', 'product_type' );
         }
 
-        // Handle Image Upload
+        // Handle Image Upload safely (Never delete the product on image issues)
+        $image_notice = '';
         if ( ! empty( $_FILES['product_image']['name'] ) ) {
             require_once ABSPATH . 'wp-admin/includes/image.php';
             require_once ABSPATH . 'wp-admin/includes/file.php';
             require_once ABSPATH . 'wp-admin/includes/media.php';
 
-            // Validate file extension and MIME type
-            $allowed_mimes = [
-                'jpg|jpeg|jpe' => 'image/jpeg',
-                'png'          => 'image/png',
-                'webp'         => 'image/webp',
-            ];
+            // Allow extra web image mime types including JFIF and AVIF
+            $mime_filter = function( $mimes ) {
+                $mimes['jfif'] = 'image/jpeg';
+                $mimes['avif'] = 'image/avif';
+                $mimes['webp'] = 'image/webp';
+                return $mimes;
+            };
+            add_filter( 'upload_mimes', $mime_filter );
 
-            $file_info = wp_check_filetype( $_FILES['product_image']['name'], $allowed_mimes );
-            if ( ! $file_info['ext'] ) {
-                wp_send_json_error( [ 'message' => __( 'Invalid image type. Only JPG, PNG, and WebP images are allowed.', 'essenza-theme' ) ] );
+            // Normalize .jfif extension in filename to .jpg
+            if ( preg_match( '/\.(jfif)$/i', $_FILES['product_image']['name'] ) ) {
+                $_FILES['product_image']['name'] = preg_replace( '/\.(jfif)$/i', '.jpg', $_FILES['product_image']['name'] );
             }
 
-            // Max file size: 8MB
-            if ( $_FILES['product_image']['size'] > 8 * 1024 * 1024 ) {
-                wp_send_json_error( [ 'message' => __( 'Image file size exceeds the 8MB limit.', 'essenza-theme' ) ] );
-            }
-
-            $attachment_id = media_handle_upload( 'product_image', $product_id );
-            if ( is_wp_error( $attachment_id ) ) {
-                wp_send_json_error( [ 'message' => 'Upload failed: ' . $attachment_id->get_error_message() ] );
+            if ( $_FILES['product_image']['size'] > 15 * 1024 * 1024 ) {
+                $image_notice = __( 'Image exceeds 15MB limit; saved piece without new photo.', 'essenza-theme' );
             } else {
-                set_post_thumbnail( $product_id, $attachment_id );
+                $attachment_id = media_handle_upload( 'product_image', $product_id, [], [ 'test_form' => false, 'test_upload' => false ] );
+                if ( is_wp_error( $attachment_id ) ) {
+                    $image_notice = __( 'Photo could not be attached: ', 'essenza-theme' ) . $attachment_id->get_error_message();
+                } else {
+                    set_post_thumbnail( $product_id, $attachment_id );
+                    update_post_meta( $product_id, '_thumbnail_id', $attachment_id );
+                }
             }
+
+            remove_filter( 'upload_mimes', $mime_filter );
         } elseif ( isset( $_POST['remove_image'] ) && '1' === $_POST['remove_image'] ) {
             delete_post_thumbnail( $product_id );
+            delete_post_meta( $product_id, '_thumbnail_id' );
         }
 
-        // Update WooCommerce Product Properties
-        $product = wc_get_product( $product_id );
-        if ( $product ) {
+        // Auto-enable stock management if quantity is specified
+        if ( null !== $stock_qty && $stock_qty >= 0 ) {
+            $manage_stock = true;
+        }
+
+        // Update WooCommerce Product Properties with exception safety
+        try {
+            $product = wc_get_product( $product_id );
+            if ( ! $product ) {
+                $product = new WC_Product_Simple( $product_id );
+            }
+
+            // Sync product featured image directly into WooCommerce object
+            if ( ! empty( $attachment_id ) && ! is_wp_error( $attachment_id ) ) {
+                $product->set_image_id( $attachment_id );
+            } elseif ( isset( $_POST['remove_image'] ) && '1' === $_POST['remove_image'] ) {
+                $product->set_image_id( '' );
+            }
+
+            $product->set_name( $title );
+            $product->set_status( $status );
+            $product->set_catalog_visibility( 'visible' );
             $product->set_regular_price( wc_format_decimal( $reg_price ) );
+
             if ( '' !== $sale_price ) {
                 $product->set_sale_price( wc_format_decimal( $sale_price ) );
                 $product->set_price( wc_format_decimal( $sale_price ) );
@@ -263,10 +335,7 @@ class Essenza_Admin_Dashboard {
                 $product->set_price( wc_format_decimal( $reg_price ) );
             }
 
-            if ( ! empty( $sku ) ) {
-                $product->set_sku( $sku );
-            }
-
+            $product->set_sku( $sku );
             $product->set_stock_status( $stock_status );
             $product->set_manage_stock( $manage_stock );
             if ( $manage_stock && null !== $stock_qty ) {
@@ -275,14 +344,16 @@ class Essenza_Admin_Dashboard {
 
             $product->set_featured( $featured );
             $product->save();
+        } catch ( Exception $e ) {
+            wp_send_json_error( [ 'message' => __( 'WooCommerce save error: ', 'essenza-theme' ) . $e->getMessage() ] );
         }
 
         // Set Categories
         if ( ! empty( $categories ) ) {
             wp_set_object_terms( $product_id, $categories, 'product_cat' );
         } else {
-            // Default to uncategorized if none selected
-            $default_cat = get_option( 'default_product_cat' );
+            $living_term = get_term_by( 'slug', 'living', 'product_cat' );
+            $default_cat = $living_term ? $living_term->term_id : get_option( 'default_product_cat' );
             if ( $default_cat ) {
                 wp_set_object_terms( $product_id, [ (int) $default_cat ], 'product_cat' );
             }
@@ -302,8 +373,13 @@ class Essenza_Admin_Dashboard {
         // Fetch refreshed product row data for seamless client-side update
         $row_data = self::get_product_table_payload( $product_id );
 
+        $msg = __( 'Product saved and synchronized successfully!', 'essenza-theme' );
+        if ( ! empty( $image_notice ) ) {
+            $msg .= ' (' . $image_notice . ')';
+        }
+
         wp_send_json_success( [
-            'message' => __( 'Product saved and synchronized successfully!', 'essenza-theme' ),
+            'message' => $msg,
             'product' => $row_data,
         ] );
     }
@@ -437,7 +513,16 @@ class Essenza_Admin_Dashboard {
 
         $post = get_post( $product_id );
         $img_id = get_post_thumbnail_id( $product_id );
-        $img_url = $img_id ? wp_get_attachment_image_url( $img_id, 'large' ) : '';
+        if ( ! $img_id && $product ) {
+            $img_id = $product->get_image_id();
+        }
+        $img_url = '';
+        if ( $img_id ) {
+            $img_url = wp_get_attachment_image_url( $img_id, 'large' );
+            if ( empty( $img_url ) ) {
+                $img_url = wp_get_attachment_url( $img_id );
+            }
+        }
 
         $cats = wp_get_post_terms( $product_id, 'product_cat', [ 'fields' => 'ids' ] );
 
@@ -479,7 +564,19 @@ class Essenza_Admin_Dashboard {
 
         $post = get_post( $product_id );
         $img_id = get_post_thumbnail_id( $product_id );
-        $img_url = $img_id ? wp_get_attachment_image_url( $img_id, 'thumbnail' ) : '';
+        if ( ! $img_id && $product ) {
+            $img_id = $product->get_image_id();
+        }
+        $img_url = '';
+        if ( $img_id ) {
+            $img_url = wp_get_attachment_image_url( $img_id, 'woocommerce_thumbnail' );
+            if ( empty( $img_url ) ) {
+                $img_url = wp_get_attachment_image_url( $img_id, 'thumbnail' );
+            }
+            if ( empty( $img_url ) ) {
+                $img_url = wp_get_attachment_url( $img_id );
+            }
+        }
 
         $cats = wp_get_post_terms( $product_id, 'product_cat', [ 'fields' => 'names' ] );
         $cat_list = ! empty( $cats ) ? implode( ', ', $cats ) : 'Uncategorized';
@@ -502,6 +599,138 @@ class Essenza_Admin_Dashboard {
             'origin'       => $origin,
             'origin_badge' => essenza_get_product_origin_badge( $product_id ),
         ];
+    }
+
+    /**
+     * AJAX: Fetch all orders with multi-origin split details
+     */
+    public static function ajax_get_orders() {
+        check_ajax_referer( 'essenza_admin_nonce', 'nonce' );
+
+        if ( ! self::is_admin_authorized() ) {
+            wp_send_json_error( [ 'message' => __( 'Unauthorized access.', 'essenza-theme' ) ], 403 );
+        }
+
+        $orders = wc_get_orders( [
+            'limit'   => 50,
+            'orderby' => 'date',
+            'order'   => 'DESC',
+        ] );
+
+        $data = [];
+        foreach ( $orders as $order ) {
+            $data[] = self::get_order_row_payload( $order );
+        }
+
+        wp_send_json_success( [ 'orders' => $data ] );
+    }
+
+    /**
+     * Format Order Payload for Admin Suite
+     */
+    public static function get_order_row_payload( $order ) {
+        if ( ! $order ) return [];
+
+        $shipments = $order->get_meta( '_essenza_shipments' ) ?: [];
+        $items_data = [];
+        $origin_counts = [];
+
+        foreach ( $order->get_items() as $item_id => $item ) {
+            $origin_raw  = $item->get_meta( '_fulfillment_origin' ) ?: $item->get_meta( '_essenza_origin_source' );
+            $origin_info = class_exists( 'Essenza_Fulfillment_Core' ) ? Essenza_Fulfillment_Core::get_origin_info( $origin_raw ) : [ 'key' => 'warehouse', 'title' => 'Warehouse', 'badge' => 'Warehouse' ];
+            $shipment    = $shipments[ $item_id ] ?? [];
+
+            $status   = $shipment['status'] ?? ( $item->get_meta( '_fulfillment_status' ) ?: 'in_stock' );
+            $carrier  = $shipment['carrier'] ?? ( $item->get_meta( '_carrier_name' ) ?: 'Australia Post' );
+            $tracking = $shipment['tracking'] ?? ( $item->get_meta( '_tracking_number' ) ?: '' );
+
+            $origin_counts[ $origin_info['key'] ] = ( $origin_counts[ $origin_info['key'] ] ?? 0 ) + $item->get_quantity();
+
+            $items_data[] = [
+                'item_id'      => $item_id,
+                'name'         => $item->get_name(),
+                'qty'          => $item->get_quantity(),
+                'total'        => wc_price( $item->get_total(), [ 'currency' => $order->get_currency() ] ),
+                'origin_key'   => $origin_info['key'],
+                'origin_title' => $origin_info['title'],
+                'origin_badge' => $origin_info['badge'],
+                'status'       => $status,
+                'carrier'      => $carrier,
+                'tracking'     => $tracking,
+            ];
+        }
+
+        $origin_badges_html = '';
+        foreach ( $origin_counts as $o_key => $count ) {
+            $info = class_exists( 'Essenza_Fulfillment_Core' ) ? Essenza_Fulfillment_Core::get_origin_info( $o_key ) : [ 'badge' => $o_key ];
+            $origin_badges_html .= '<span style="display:inline-block;margin-right:6px;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;background:' . esc_attr( $info['bg'] ?? '#f1f5f9' ) . ';color:' . esc_attr( $info['color'] ?? '#334155' ) . ';">' . esc_html( $count . 'x ' . ( $info['short_title'] ?? $o_key ) ) . '</span>';
+        }
+
+        return [
+            'id'            => $order->get_id(),
+            'order_number'  => $order->get_order_number(),
+            'customer_name' => $order->get_formatted_billing_full_name() ?: 'Guest Client',
+            'email'         => $order->get_billing_email(),
+            'date'          => wc_format_datetime( $order->get_date_created() ),
+            'total'         => wc_price( $order->get_total(), [ 'currency' => $order->get_currency() ] ),
+            'status'        => $order->get_status(),
+            'status_name'   => wc_get_order_status_name( $order->get_status() ),
+            'origins_html'  => $origin_badges_html,
+            'items'         => $items_data,
+        ];
+    }
+
+    /**
+     * AJAX: Update single line-item fulfillment status, carrier, tracking & optionally notify
+     */
+    public static function ajax_update_order_item_fulfillment() {
+        check_ajax_referer( 'essenza_admin_nonce', 'nonce' );
+
+        if ( ! self::is_admin_authorized() ) {
+            wp_send_json_error( [ 'message' => __( 'Unauthorized access.', 'essenza-theme' ) ], 403 );
+        }
+
+        $order_id = isset( $_POST['order_id'] ) ? absint( $_POST['order_id'] ) : 0;
+        $item_id  = isset( $_POST['item_id'] ) ? absint( $_POST['item_id'] ) : 0;
+        $status   = isset( $_POST['status'] ) ? sanitize_text_field( wp_unslash( $_POST['status'] ) ) : 'in_stock';
+        $carrier  = isset( $_POST['carrier'] ) ? sanitize_text_field( wp_unslash( $_POST['carrier'] ) ) : '';
+        $tracking = isset( $_POST['tracking'] ) ? sanitize_text_field( wp_unslash( $_POST['tracking'] ) ) : '';
+        $notify   = ! empty( $_POST['notify_customer'] );
+
+        $order = wc_get_order( $order_id );
+        if ( ! $order ) {
+            wp_send_json_error( [ 'message' => __( 'Order not found.', 'essenza-theme' ) ] );
+        }
+
+        $order_item = $order->get_item( $item_id );
+        if ( ! $order_item ) {
+            wp_send_json_error( [ 'message' => __( 'Order line item not found.', 'essenza-theme' ) ] );
+        }
+
+        $order_item->update_meta_data( '_fulfillment_status', $status );
+        $order_item->update_meta_data( '_carrier_name', $carrier );
+        $order_item->update_meta_data( '_tracking_number', $tracking );
+        $order_item->save();
+
+        $shipments = $order->get_meta( '_essenza_shipments' ) ?: [];
+        $shipments[ $item_id ] = [
+            'carrier'  => $carrier,
+            'tracking' => $tracking,
+            'status'   => $status,
+            'updated'  => current_time( 'mysql' ),
+        ];
+        $order->update_meta_data( '_essenza_shipments', $shipments );
+
+        if ( $notify && class_exists( 'Essenza_Fulfillment_Core' ) ) {
+            Essenza_Fulfillment_Core::send_partial_shipment_notification_email( $order, $item_id, $status, $carrier, $tracking );
+        }
+
+        $order->save();
+
+        wp_send_json_success( [
+            'message' => __( 'Line-item fulfillment updated successfully.', 'essenza-theme' ),
+            'order'   => self::get_order_row_payload( $order ),
+        ] );
     }
 }
 

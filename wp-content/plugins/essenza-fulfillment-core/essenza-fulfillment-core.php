@@ -14,11 +14,20 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Essenza_Fulfillment_Core {
 
-    const ORIGIN_WAREHOUSE = 'in_house';
-    const ORIGIN_LOCAL     = 'local_supplier';
-    const ORIGIN_IMPORT    = 'overseas_import';
+    const ORIGIN_WAREHOUSE         = 'warehouse';
+    const ORIGIN_EXTERNAL_SUPPLIER = 'external_supplier';
+    const ORIGIN_OVERSEAS_IMPORT   = 'overseas_import';
+
+    // Aliases for backward compatibility
+    const ORIGIN_LOCAL             = 'external_supplier';
+    const ORIGIN_IMPORT            = 'overseas_import';
 
     public static function init() {
+        // 0. Disable WooCommerce Coming Soon mode permanently
+        add_filter( 'pre_option_woocommerce_coming_soon', static fn() => 'no', 1 );
+        add_filter( 'pre_option_woocommerce_store_pages_only', static fn() => 'no', 1 );
+        add_filter( 'woocommerce_coming_soon_exclude', '__return_true', 999 );
+
         // 1. Product Schema & Admin UI
         add_action( 'woocommerce_product_options_general_product_data', [ __CLASS__, 'render_product_admin_fields' ] );
         add_action( 'woocommerce_process_product_meta', [ __CLASS__, 'save_product_admin_fields' ] );
@@ -46,28 +55,153 @@ class Essenza_Fulfillment_Core {
         // 7. Customer Front-End Order Tracking Milestone Card
         add_action( 'woocommerce_order_details_after_order_table', [ __CLASS__, 'render_customer_order_shipments_tracker' ] );
 
-        // 8. Passwordless Magic Link Authentication Bridge
+        // 8. Public Order Tracking Shortcode & Page Provisioning
+        add_shortcode( 'essenza_track_order', [ __CLASS__, 'render_public_order_tracker_shortcode' ] );
+        add_action( 'init', [ __CLASS__, 'provision_track_order_page' ] );
+
+        // 9. Passwordless Magic Link Authentication Bridge
         add_action( 'init', [ __CLASS__, 'handle_magic_auth_login' ] );
         add_action( 'woocommerce_login_form_end', [ __CLASS__, 'render_magic_link_request_ui' ] );
         add_action( 'template_redirect', [ __CLASS__, 'process_magic_link_request' ] );
 
-        // 9. Master Australian Tax Invoice (GST 10%) Generator
+        // 10. Master Australian Tax Invoice (GST 10%) Generator
         add_action( 'template_redirect', [ __CLASS__, 'handle_tax_invoice_download' ] );
         add_filter( 'woocommerce_my_account_my_orders_actions', [ __CLASS__, 'add_tax_invoice_order_action' ], 10, 2 );
         add_action( 'woocommerce_order_details_after_order_table', [ __CLASS__, 'render_invoice_download_button' ], 20 );
 
-        // 10. Auto-configure Default Flat Rate Shipping & Test Gateway on Activation
+        // 11. Auto-configure Default Flat Rate Shipping & Test Gateway on Activation
         register_activation_hook( __FILE__, [ __CLASS__, 'on_activation' ] );
+
+        // 12. Register Production-Ready Essenza Stripe Gateway
+        add_filter( 'woocommerce_payment_gateways', [ __CLASS__, 'register_stripe_gateway' ] );
     }
 
     /**
-     * Sourcing Origin Labels
+     * Register Custom Essenza Stripe Payment Gateway
+     */
+    public static function register_stripe_gateway( $gateways ) {
+        if ( class_exists( 'WC_Payment_Gateway' ) ) {
+            require_once dirname( __FILE__ ) . '/includes/class-wc-gateway-essenza-stripe.php';
+            $gateways[] = 'WC_Gateway_Essenza_Stripe';
+        }
+        return $gateways;
+    }
+
+    /**
+     * Normalize origin keys
+     */
+    public static function normalize_origin( $origin ) {
+        return match ( $origin ) {
+            'in_house', 'warehouse', 'own_warehouse'             => self::ORIGIN_WAREHOUSE,
+            'local_supplier', 'external_supplier', 'artisan'     => self::ORIGIN_EXTERNAL_SUPPLIER,
+            'overseas_import', 'import', 'china', 'custom_import'=> self::ORIGIN_OVERSEAS_IMPORT,
+            default                                              => self::ORIGIN_WAREHOUSE,
+        };
+    }
+
+    /**
+     * Sourcing Origin Metadata & Labels
+     */
+    public static function get_origin_info( $origin ) {
+        $origin = self::normalize_origin( $origin );
+        return match ( $origin ) {
+            self::ORIGIN_OVERSEAS_IMPORT => [
+                'key'          => self::ORIGIN_OVERSEAS_IMPORT,
+                'title'        => __( 'Custom Overseas Import (e.g. China / Italy)', 'essenza-fulfillment' ),
+                'short_title'  => __( 'Custom Overseas Import', 'essenza-fulfillment' ),
+                'package_name' => __( 'Package 3: Overseas Freight & Customs', 'essenza-fulfillment' ),
+                'lead_time'    => __( 'Estimated 50–75 Days / 8–10 Weeks (Sea Freight & Customs)', 'essenza-fulfillment' ),
+                'badge'        => '🟡 ' . __( 'Custom Overseas Import (50–75 Days)', 'essenza-fulfillment' ),
+                'icon'         => '🚢',
+                'color'        => '#92400e',
+                'bg'           => '#fffbeb',
+                'border'       => '#fde68a',
+            ],
+            self::ORIGIN_EXTERNAL_SUPPLIER => [
+                'key'          => self::ORIGIN_EXTERNAL_SUPPLIER,
+                'title'        => __( 'Australian Artisan / Supplier Order', 'essenza-fulfillment' ),
+                'short_title'  => __( 'Australian Artisan Order', 'essenza-fulfillment' ),
+                'package_name' => __( 'Package 2: Domestic Supplier Sourcing', 'essenza-fulfillment' ),
+                'lead_time'    => __( 'Dispatches in 2–3 Weeks (Made to Order)', 'essenza-fulfillment' ),
+                'badge'        => '🔵 ' . __( 'Domestic Supplier Sourcing (2–3 Weeks)', 'essenza-fulfillment' ),
+                'icon'         => '🔨',
+                'color'        => '#0369a1',
+                'bg'           => '#f0f9ff',
+                'border'       => '#bae6fd',
+            ],
+            default => [
+                'key'          => self::ORIGIN_WAREHOUSE,
+                'title'        => __( 'In-House Sydney Warehouse', 'essenza-fulfillment' ),
+                'short_title'  => __( 'In-House Warehouse', 'essenza-fulfillment' ),
+                'package_name' => __( 'Package 1: Express Warehouse Fulfillment', 'essenza-fulfillment' ),
+                'lead_time'    => __( 'Immediate Dispatch in 1–3 Business Days (24–48h)', 'essenza-fulfillment' ),
+                'badge'        => '🟢 ' . __( 'In Stock — Sydney Warehouse (1–3 Days)', 'essenza-fulfillment' ),
+                'icon'         => '⚡',
+                'color'        => '#166534',
+                'bg'           => '#f0fdf4',
+                'border'       => '#bbf7d0',
+            ],
+        };
+    }
+
+    /**
+     * Sourcing Origin Dropdown Options for Admin
      */
     public static function get_origin_labels() {
         return [
-            self::ORIGIN_WAREHOUSE => __( 'In-House Warehouse (Fast Dispatch)', 'essenza-fulfillment' ),
-            self::ORIGIN_LOCAL     => __( 'Local Australian Supplier (Procured on Demand)', 'essenza-fulfillment' ),
-            self::ORIGIN_IMPORT    => __( 'Overseas Import - China (Sea Freight)', 'essenza-fulfillment' ),
+            self::ORIGIN_WAREHOUSE         => __( 'In-House Sydney Warehouse (Immediate dispatch: 1–3 business days)', 'essenza-fulfillment' ),
+            self::ORIGIN_EXTERNAL_SUPPLIER => __( 'Australian Artisan / Supplier Order (Dispatches in 2–3 weeks)', 'essenza-fulfillment' ),
+            self::ORIGIN_OVERSEAS_IMPORT   => __( 'Custom Overseas Import (e.g. China / Italy - Sea freight: 50–75 days)', 'essenza-fulfillment' ),
+        ];
+    }
+
+    /**
+     * 6-Stage Item Lifecycle Statuses
+     */
+    public static function get_item_statuses() {
+        return [
+            'in_stock'              => [
+                'label' => __( 'In Stock / Allocated', 'essenza-fulfillment' ),
+                'icon'  => '📦',
+                'step'  => 1,
+                'color' => '#166534',
+                'bg'    => '#dcfce7',
+            ],
+            'supplier_ordered'      => [
+                'label' => __( 'Supplier Ordered / Being Sourced', 'essenza-fulfillment' ),
+                'icon'  => '📋',
+                'step'  => 2,
+                'color' => '#6b21a8',
+                'bg'    => '#f3e8ff',
+            ],
+            'awaiting_import'       => [
+                'label' => __( 'Awaiting Import / Customs Clearance', 'essenza-fulfillment' ),
+                'icon'  => '🛃',
+                'step'  => 3,
+                'color' => '#92400e',
+                'bg'    => '#fef3c7',
+            ],
+            'in_transit'            => [
+                'label' => __( 'In Transit (Sea / Road Logistics)', 'essenza-fulfillment' ),
+                'icon'  => '🚢',
+                'step'  => 4,
+                'color' => '#0369a1',
+                'bg'    => '#e0f2fe',
+            ],
+            'ready_for_white_glove' => [
+                'label' => __( 'Ready for White-Glove Dispatch', 'essenza-fulfillment' ),
+                'icon'  => '🚚',
+                'step'  => 5,
+                'color' => '#c2410c',
+                'bg'    => '#ffedd5',
+            ],
+            'delivered'             => [
+                'label' => __( 'Delivered & Placed', 'essenza-fulfillment' ),
+                'icon'  => '✅',
+                'step'  => 6,
+                'color' => '#15803d',
+                'bg'    => '#bbf7d0',
+            ],
         ];
     }
 
@@ -124,6 +258,7 @@ class Essenza_Fulfillment_Core {
      */
     public static function save_product_admin_fields( $post_id ) {
         $keys = [
+            '_essenza_origin_source',
             '_essenza_origin_type',
             '_essenza_lead_time_label',
             '_essenza_lead_time_min_days',
@@ -131,7 +266,17 @@ class Essenza_Fulfillment_Core {
             '_essenza_freight_tier',
         ];
 
-        foreach ( $keys as $key ) {
+        if ( isset( $_POST['_essenza_origin_source'] ) ) {
+            $origin = self::normalize_origin( sanitize_text_field( wp_unslash( $_POST['_essenza_origin_source'] ) ) );
+            update_post_meta( $post_id, '_essenza_origin_source', $origin );
+            update_post_meta( $post_id, '_essenza_origin_type', $origin );
+        } elseif ( isset( $_POST['_essenza_origin_type'] ) ) {
+            $origin = self::normalize_origin( sanitize_text_field( wp_unslash( $_POST['_essenza_origin_type'] ) ) );
+            update_post_meta( $post_id, '_essenza_origin_source', $origin );
+            update_post_meta( $post_id, '_essenza_origin_type', $origin );
+        }
+
+        foreach ( [ '_essenza_lead_time_label', '_essenza_lead_time_min_days', '_essenza_lead_time_max_days', '_essenza_freight_tier' ] as $key ) {
             if ( isset( $_POST[ $key ] ) ) {
                 update_post_meta( $post_id, $key, sanitize_text_field( wp_unslash( $_POST[ $key ] ) ) );
             }
@@ -146,33 +291,15 @@ class Essenza_Fulfillment_Core {
         if ( ! $product ) return;
 
         $product_id = $product->get_id();
-        $origin     = get_post_meta( $product_id, '_essenza_origin_type', true ) ?: self::ORIGIN_WAREHOUSE;
-        $label      = get_post_meta( $product_id, '_essenza_lead_time_label', true );
+        $origin_raw = get_post_meta( $product_id, '_essenza_origin_source', true ) ?: get_post_meta( $product_id, '_essenza_origin_type', true );
+        $origin_info = self::get_origin_info( $origin_raw );
+        $custom_label = get_post_meta( $product_id, '_essenza_lead_time_label', true );
+        $label = ! empty( $custom_label ) ? $custom_label : $origin_info['lead_time'];
 
-        if ( empty( $label ) ) {
-            $label = match ( $origin ) {
-                self::ORIGIN_IMPORT => __( 'Custom Pre-Order: Estimated 8–12 weeks production & sea transit', 'essenza-fulfillment' ),
-                self::ORIGIN_LOCAL  => __( 'Special Order: Dispatches in 1–3 weeks from Australian workshop', 'essenza-fulfillment' ),
-                default             => __( 'In Stock: Dispatches in 1–3 business days from Sydney warehouse', 'essenza-fulfillment' ),
-            };
-        }
-
-        $badge_style = match ( $origin ) {
-            self::ORIGIN_IMPORT => 'background:#fffbeb;color:#92400e;border:1px solid #fde68a;',
-            self::ORIGIN_LOCAL  => 'background:#f0f9ff;color:#0369a1;border:1px solid #bae6fd;',
-            default             => 'background:#f0fdf4;color:#166534;border:1px solid #bbf7d0;',
-        };
-
-        $badge_icon = match ( $origin ) {
-            self::ORIGIN_IMPORT => '🚢',
-            self::ORIGIN_LOCAL  => '🏭',
-            default             => '⚡',
-        };
-
-        echo '<div class="essenza-delivery-badge" style="margin:16px 0;padding:12px 16px;border-radius:8px;' . esc_attr( $badge_style ) . 'font-size:14px;display:flex;align-items:center;gap:12px;box-shadow:0 1px 3px rgba(0,0,0,0.05);">';
-        echo '<span style="font-size:22px;line-height:1;">' . esc_html( $badge_icon ) . '</span>';
+        echo '<div class="essenza-delivery-badge origin-' . esc_attr( $origin_info['key'] ) . '" style="margin:18px 0;padding:14px 18px;border-radius:8px;background:' . esc_attr( $origin_info['bg'] ) . ';color:' . esc_attr( $origin_info['color'] ) . ';border:1px solid ' . esc_attr( $origin_info['border'] ) . ';font-size:14px;display:flex;align-items:center;gap:14px;box-shadow:0 1px 4px rgba(0,0,0,0.04);">';
+        echo '<span style="font-size:24px;line-height:1;">' . esc_html( $origin_info['icon'] ) . '</span>';
         echo '<div>';
-        echo '<strong style="display:block;margin-bottom:2px;">' . esc_html__( 'Fulfillment Timeline', 'essenza-fulfillment' ) . '</strong>';
+        echo '<strong style="display:block;margin-bottom:2px;font-size:12px;letter-spacing:0.05em;text-transform:uppercase;">' . esc_html( $origin_info['title'] ) . '</strong>';
         echo '<span style="font-weight:500;">' . esc_html( $label ) . '</span>';
         echo '</div>';
         echo '</div>';
@@ -182,31 +309,19 @@ class Essenza_Fulfillment_Core {
      * Show Lead Time inside Cart & Checkout item meta
      */
     public static function display_lead_time_in_cart( $item_data, $cart_item ) {
-        $product_id = $cart_item['product_id'];
-        $origin     = get_post_meta( $product_id, '_essenza_origin_type', true ) ?: self::ORIGIN_WAREHOUSE;
-        $label      = get_post_meta( $product_id, '_essenza_lead_time_label', true );
-
-        if ( empty( $label ) ) {
-            $label = match ( $origin ) {
-                self::ORIGIN_IMPORT => __( 'Estimated 8–12 weeks (Overseas Import)', 'essenza-fulfillment' ),
-                self::ORIGIN_LOCAL  => __( 'Estimated 1–3 weeks (Local Workshop)', 'essenza-fulfillment' ),
-                default             => __( 'Dispatches in 1–3 business days', 'essenza-fulfillment' ),
-            };
-        }
-
-        $origin_name = match ( $origin ) {
-            self::ORIGIN_IMPORT => __( 'Overseas Import (China)', 'essenza-fulfillment' ),
-            self::ORIGIN_LOCAL  => __( 'Local Australian Supplier', 'essenza-fulfillment' ),
-            default             => __( 'In-House Warehouse', 'essenza-fulfillment' ),
-        };
+        $product_id  = $cart_item['product_id'];
+        $origin_raw  = get_post_meta( $product_id, '_essenza_origin_source', true ) ?: get_post_meta( $product_id, '_essenza_origin_type', true );
+        $origin_info = self::get_origin_info( $origin_raw );
+        $custom_label= get_post_meta( $product_id, '_essenza_lead_time_label', true );
+        $label       = ! empty( $custom_label ) ? $custom_label : $origin_info['lead_time'];
 
         $item_data[] = [
-            'key'   => __( 'Dispatch Origin', 'essenza-fulfillment' ),
-            'value' => $origin_name,
+            'key'   => __( 'Fulfillment Origin', 'essenza-fulfillment' ),
+            'value' => $origin_info['title'],
         ];
 
         $item_data[] = [
-            'key'   => __( 'Estimated Timeline', 'essenza-fulfillment' ),
+            'key'   => __( 'Dispatch Timeline', 'essenza-fulfillment' ),
             'value' => $label,
         ];
 
@@ -222,18 +337,15 @@ class Essenza_Fulfillment_Core {
         }
 
         $split_items = [
-            self::ORIGIN_WAREHOUSE => [],
-            self::ORIGIN_LOCAL     => [],
-            self::ORIGIN_IMPORT    => [],
+            self::ORIGIN_WAREHOUSE         => [],
+            self::ORIGIN_EXTERNAL_SUPPLIER => [],
+            self::ORIGIN_OVERSEAS_IMPORT   => [],
         ];
 
         foreach ( WC()->cart->get_cart() as $cart_item_key => $cart_item ) {
             $product_id = $cart_item['product_id'];
-            $origin     = get_post_meta( $product_id, '_essenza_origin_type', true ) ?: self::ORIGIN_WAREHOUSE;
-
-            if ( ! isset( $split_items[ $origin ] ) ) {
-                $origin = self::ORIGIN_WAREHOUSE;
-            }
+            $origin_raw = get_post_meta( $product_id, '_essenza_origin_source', true ) ?: get_post_meta( $product_id, '_essenza_origin_type', true );
+            $origin     = self::normalize_origin( $origin_raw );
 
             $split_items[ $origin ][ $cart_item_key ] = $cart_item;
         }
@@ -269,11 +381,8 @@ class Essenza_Fulfillment_Core {
      */
     public static function format_package_names( $name, $i, $package ) {
         if ( isset( $package['origin_key'] ) ) {
-            return match ( $package['origin_key'] ) {
-                self::ORIGIN_IMPORT => __( 'Shipment: Custom Import (Sea Freight, 8–12 wks)', 'essenza-fulfillment' ),
-                self::ORIGIN_LOCAL  => __( 'Shipment: Local Australian Workshop (1–3 wks)', 'essenza-fulfillment' ),
-                default             => __( 'Shipment: In-House Warehouse (Fast Dispatch, 1–3 days)', 'essenza-fulfillment' ),
-            };
+            $origin_info = self::get_origin_info( $package['origin_key'] );
+            return $origin_info['package_name'];
         }
         return $name;
     }
@@ -282,21 +391,24 @@ class Essenza_Fulfillment_Core {
      * Save Line-Item Origin into Order Metadata
      */
     public static function save_line_item_origin_meta( $item, $cart_item_key, $values, $order ) {
-        $product_id = $values['product_id'];
-        $origin     = get_post_meta( $product_id, '_essenza_origin_type', true ) ?: self::ORIGIN_WAREHOUSE;
-        $label      = get_post_meta( $product_id, '_essenza_lead_time_label', true );
+        $product_id  = $values['product_id'];
+        $origin_raw  = get_post_meta( $product_id, '_essenza_origin_source', true ) ?: get_post_meta( $product_id, '_essenza_origin_type', true );
+        $origin      = self::normalize_origin( $origin_raw );
+        $origin_info = self::get_origin_info( $origin );
+        $custom_label= get_post_meta( $product_id, '_essenza_lead_time_label', true );
+        $label       = ! empty( $custom_label ) ? $custom_label : $origin_info['lead_time'];
 
-        $origin_title = match ( $origin ) {
-            self::ORIGIN_IMPORT => 'Overseas Import (China)',
-            self::ORIGIN_LOCAL  => 'Local Australian Supplier',
-            default             => 'In-House Warehouse',
+        $initial_status = match ( $origin ) {
+            self::ORIGIN_OVERSEAS_IMPORT   => 'awaiting_import',
+            self::ORIGIN_EXTERNAL_SUPPLIER => 'supplier_ordered',
+            default                        => 'in_stock',
         };
 
         $item->add_meta_data( '_fulfillment_origin', $origin, true );
-        $item->add_meta_data( 'Dispatch Origin', $origin_title, true );
-        if ( ! empty( $label ) ) {
-            $item->add_meta_data( 'Lead Time Notice', $label, true );
-        }
+        $item->add_meta_data( '_essenza_origin_source', $origin, true );
+        $item->add_meta_data( '_fulfillment_status', $initial_status, true );
+        $item->add_meta_data( 'Dispatch Origin', $origin_info['title'], true );
+        $item->add_meta_data( 'Estimated Timeline', $label, true );
     }
 
     /**
@@ -307,26 +419,14 @@ class Essenza_Fulfillment_Core {
             return;
         }
 
-        $origin = $item->get_meta( '_fulfillment_origin' );
-        if ( empty( $origin ) && $product ) {
-            $origin = get_post_meta( $product->get_id(), '_essenza_origin_type', true );
+        $origin_raw = $item->get_meta( '_fulfillment_origin' ) ?: $item->get_meta( '_essenza_origin_source' );
+        if ( empty( $origin_raw ) && $product ) {
+            $origin_raw = get_post_meta( $product->get_id(), '_essenza_origin_source', true ) ?: get_post_meta( $product->get_id(), '_essenza_origin_type', true );
         }
-        $origin = $origin ?: self::ORIGIN_WAREHOUSE;
+        $origin_info = self::get_origin_info( $origin_raw );
 
-        $badge_style = match ( $origin ) {
-            self::ORIGIN_IMPORT => 'background:#fef3c7;color:#92400e;border:1px solid #fde68a;',
-            self::ORIGIN_LOCAL  => 'background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;',
-            default             => 'background:#dcfce7;color:#166534;border:1px solid #bbf7d0;',
-        };
-
-        $origin_name = match ( $origin ) {
-            self::ORIGIN_IMPORT => '🟡 Overseas Import (Sea Freight)',
-            self::ORIGIN_LOCAL  => '🔵 Local Supplier (On-Demand)',
-            default             => '🟢 In-House Warehouse',
-        };
-
-        echo '<div style="margin-top:6px;display:inline-block;padding:3px 8px;border-radius:4px;font-size:11px;font-weight:600;' . esc_attr( $badge_style ) . '">';
-        echo esc_html( $origin_name );
+        echo '<div style="margin-top:6px;display:inline-block;padding:3px 8px;border-radius:4px;font-size:11px;font-weight:600;background:' . esc_attr( $origin_info['bg'] ) . ';color:' . esc_attr( $origin_info['color'] ) . ';border:1px solid ' . esc_attr( $origin_info['border'] ) . ';">';
+        echo esc_html( $origin_info['badge'] );
         echo '</div>';
     }
 
@@ -404,56 +504,54 @@ class Essenza_Fulfillment_Core {
         if ( ! $order ) return;
 
         $shipments = $order->get_meta( '_essenza_shipments' ) ?: [];
+        $statuses  = self::get_item_statuses();
 
         echo '<div style="font-family:sans-serif;">';
         echo '<p style="color:#64748b;font-size:13px;margin-bottom:12px;">' . esc_html__( 'Manage independent line-item shipments without creating separate billable orders. The customer paid once under this master order.', 'essenza-fulfillment' ) . '</p>';
 
         echo '<table class="widefat fixed striped" style="margin-bottom:16px;">';
         echo '<thead><tr>';
-        echo '<th style="width:30%;"><strong>' . esc_html__( 'Item', 'essenza-fulfillment' ) . '</strong></th>';
-        echo '<th style="width:20%;"><strong>' . esc_html__( 'Sourcing Origin', 'essenza-fulfillment' ) . '</strong></th>';
-        echo '<th style="width:25%;"><strong>' . esc_html__( 'Carrier & Tracking #', 'essenza-fulfillment' ) . '</strong></th>';
-        echo '<th style="width:25%;"><strong>' . esc_html__( 'Fulfillment Status', 'essenza-fulfillment' ) . '</strong></th>';
+        echo '<th style="width:26%;"><strong>' . esc_html__( 'Item', 'essenza-fulfillment' ) . '</strong></th>';
+        echo '<th style="width:18%;"><strong>' . esc_html__( 'Sourcing Origin', 'essenza-fulfillment' ) . '</strong></th>';
+        echo '<th style="width:24%;"><strong>' . esc_html__( 'Carrier & Tracking #', 'essenza-fulfillment' ) . '</strong></th>';
+        echo '<th style="width:20%;"><strong>' . esc_html__( 'Fulfillment Status', 'essenza-fulfillment' ) . '</strong></th>';
+        echo '<th style="width:12%;text-align:center;"><strong>' . esc_html__( 'Notify', 'essenza-fulfillment' ) . '</strong></th>';
         echo '</tr></thead><tbody>';
 
         foreach ( $order->get_items() as $item_id => $item ) {
-            $origin = $item->get_meta( '_fulfillment_origin' ) ?: 'in_house';
+            $origin_raw     = $item->get_meta( '_fulfillment_origin' ) ?: $item->get_meta( '_essenza_origin_source' );
+            $origin_info    = self::get_origin_info( $origin_raw );
             $saved_tracking = $shipments[ $item_id ]['tracking'] ?? '';
             $saved_carrier  = $shipments[ $item_id ]['carrier'] ?? 'Australia Post';
-            $saved_status   = $shipments[ $item_id ]['status'] ?? 'pending';
-
-            $origin_badge = match ( $origin ) {
-                self::ORIGIN_IMPORT => '<span style="color:#b45309;font-weight:600;">Custom Import (China)</span>',
-                self::ORIGIN_LOCAL  => '<span style="color:#0284c7;font-weight:600;">Local Supplier</span>',
-                default             => '<span style="color:#15803d;font-weight:600;">Warehouse</span>',
-            };
+            $saved_status   = $shipments[ $item_id ]['status'] ?? ( $origin_info['key'] === self::ORIGIN_OVERSEAS_IMPORT ? 'awaiting_import' : ( $origin_info['key'] === self::ORIGIN_EXTERNAL_SUPPLIER ? 'supplier_ordered' : 'in_stock' ) );
 
             echo '<tr>';
             echo '<td><strong>' . esc_html( $item->get_name() ) . '</strong> &times; ' . esc_html( $item->get_quantity() ) . '</td>';
-            echo '<td>' . wp_kses_post( $origin_badge ) . '</td>';
+            echo '<td><span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;background:' . esc_attr( $origin_info['bg'] ) . ';color:' . esc_attr( $origin_info['color'] ) . ';border:1px solid ' . esc_attr( $origin_info['border'] ) . ';">' . esc_html( $origin_info['badge'] ) . '</span></td>';
             echo '<td>';
             echo '<input type="text" name="essenza_carrier[' . esc_attr( $item_id ) . ']" value="' . esc_attr( $saved_carrier ) . '" placeholder="Carrier (e.g. AusPost / Allied)" style="width:48%;margin-right:2%;font-size:12px;">';
             echo '<input type="text" name="essenza_tracking[' . esc_attr( $item_id ) . ']" value="' . esc_attr( $saved_tracking ) . '" placeholder="Tracking #" style="width:48%;font-size:12px;">';
             echo '</td>';
             echo '<td>';
             echo '<select name="essenza_status[' . esc_attr( $item_id ) . ']" style="width:100%;font-size:12px;">';
-            echo '<option value="pending" ' . selected( $saved_status, 'pending', false ) . '>⏳ Pending / In Preparation</option>';
-            echo '<option value="ordered" ' . selected( $saved_status, 'ordered', false ) . '>📋 Supplier / Factory Ordered</option>';
-            echo '<option value="in_transit" ' . selected( $saved_status, 'in_transit', false ) . '>🚢 Sea / Road Transit</option>';
-            echo '<option value="dispatched" ' . selected( $saved_status, 'dispatched', false ) . '>🚚 Dispatched / Out for Delivery</option>';
-            echo '<option value="delivered" ' . selected( $saved_status, 'delivered', false ) . '>✅ Delivered</option>';
+            foreach ( $statuses as $st_key => $st_data ) {
+                echo '<option value="' . esc_attr( $st_key ) . '" ' . selected( $saved_status, $st_key, false ) . '>' . esc_html( $st_data['icon'] . ' ' . $st_data['label'] ) . '</option>';
+            }
             echo '</select>';
+            echo '</td>';
+            echo '<td style="text-align:center;">';
+            echo '<label><input type="checkbox" name="essenza_notify_item[' . esc_attr( $item_id ) . ']" value="1"> <small>Email</small></label>';
             echo '</td>';
             echo '</tr>';
         }
 
         echo '</tbody></table>';
-        echo '<p style="text-align:right;"><small style="color:#64748b;">' . esc_html__( 'Click "Update Order" to save line-item shipment records and update customer records.', 'essenza-fulfillment' ) . '</small></p>';
+        echo '<p style="text-align:right;"><small style="color:#64748b;">' . esc_html__( 'Check "Email" to dispatch an automated tracking notification to the customer when updating.', 'essenza-fulfillment' ) . '</small></p>';
         echo '</div>';
     }
 
     /**
-     * Save Line-Item Shipment Data
+     * Save Line-Item Shipment Data & Trigger Notifications
      */
     public static function save_shipment_manager_data( $order_id ) {
         $order = wc_get_order( $order_id );
@@ -463,13 +561,14 @@ class Essenza_Fulfillment_Core {
             return;
         }
 
-        $shipments = [];
+        $shipments = $order->get_meta( '_essenza_shipments' ) ?: [];
         $total_items = count( $_POST['essenza_status'] );
         $dispatched_count = 0;
 
         foreach ( $_POST['essenza_status'] as $item_id => $status ) {
             $carrier  = sanitize_text_field( $_POST['essenza_carrier'][ $item_id ] ?? '' );
             $tracking = sanitize_text_field( $_POST['essenza_tracking'][ $item_id ] ?? '' );
+            $prev_status = $shipments[ $item_id ]['status'] ?? '';
 
             $shipments[ $item_id ] = [
                 'carrier'  => $carrier,
@@ -478,8 +577,22 @@ class Essenza_Fulfillment_Core {
                 'updated'  => current_time( 'mysql' ),
             ];
 
-            if ( in_array( $status, [ 'dispatched', 'delivered' ], true ) ) {
+            // Update item meta directly as well
+            $order_item = $order->get_item( $item_id );
+            if ( $order_item ) {
+                $order_item->update_meta_data( '_fulfillment_status', sanitize_text_field( $status ) );
+                $order_item->update_meta_data( '_carrier_name', $carrier );
+                $order_item->update_meta_data( '_tracking_number', $tracking );
+                $order_item->save();
+            }
+
+            if ( in_array( $status, [ 'ready_for_white_glove', 'in_transit', 'delivered' ], true ) ) {
                 $dispatched_count++;
+            }
+
+            // Check if email dispatch requested
+            if ( ! empty( $_POST['essenza_notify_item'][ $item_id ] ) || ( $prev_status !== $status && in_array( $status, [ 'in_transit', 'ready_for_white_glove', 'delivered' ], true ) ) ) {
+                self::send_partial_shipment_notification_email( $order, $item_id, $status, $carrier, $tracking );
             }
         }
 
@@ -500,54 +613,134 @@ class Essenza_Fulfillment_Core {
     }
 
     /**
+     * Dispatch Customer Partial Shipment Notification Email
+     */
+    public static function send_partial_shipment_notification_email( $order, $item_id, $status, $carrier, $tracking ) {
+        if ( ! $order ) return;
+
+        $to_email = $order->get_billing_email();
+        if ( empty( $to_email ) ) return;
+
+        $item = $order->get_item( $item_id );
+        if ( ! $item ) return;
+
+        $statuses = self::get_item_statuses();
+        $status_label = $statuses[ $status ]['label'] ?? ucfirst( str_replace( '_', ' ', $status ) );
+
+        $subject = sprintf( __( 'Fulfillment Update: %s for Order #%s - Essenza Furniture', 'essenza-fulfillment' ), $item->get_name(), $order->get_id() );
+
+        $track_url = home_url( '/track-order/?order_id=' . $order->get_id() . '&email=' . rawurlencode( $to_email ) );
+        if ( ! empty( $tracking ) ) {
+            if ( stripos( $carrier, 'auspost' ) !== false || stripos( $carrier, 'australia post' ) !== false ) {
+                $carrier_url = 'https://auspost.com.au/mypost/track/#/details/' . rawurlencode( $tracking );
+            } else {
+                $carrier_url = $track_url;
+            }
+        } else {
+            $carrier_url = $track_url;
+        }
+
+        $message = "Dear " . esc_html( $order->get_billing_first_name() ) . ",\n\n";
+        $message .= "We are pleased to provide an update regarding your bespoke furniture commissions under Master Order #" . $order->get_id() . ".\n\n";
+        $message .= "Item: " . $item->get_name() . " (Qty: " . $item->get_quantity() . ")\n";
+        $message .= "Current Status: " . $status_label . "\n";
+        if ( ! empty( $carrier ) ) {
+            $message .= "Carrier: " . $carrier . "\n";
+        }
+        if ( ! empty( $tracking ) ) {
+            $message .= "Tracking Number: " . $tracking . "\n";
+            $message .= "Carrier Tracking Link: " . $carrier_url . "\n";
+        }
+        $message .= "\nYou can view your interactive shipment milestones and Australian Tax Invoice anytime here:\n" . $track_url . "\n\n";
+        $message .= "Please note: Because your order features items from distinct sourcing origins, remaining items will dispatch independently according to their production timelines at no extra charge.\n\n";
+        $message .= "Warm regards,\n";
+        $message .= "Essenza Furniture Client Concierge\n";
+        $message .= "ABN 84 629 104 293 | Sydney, Australia\n";
+
+        wp_mail( $to_email, $subject, $message, [ 'Content-Type: text/plain; charset=UTF-8' ] );
+    }
+
+    /**
+     * Render Interactive 6-Stage Shipment Milestones Stepper
+     */
+    public static function render_milestones_stepper( $current_status, $origin_key ) {
+        $statuses = self::get_item_statuses();
+        $status_keys = array_keys( $statuses );
+        $current_index = array_search( $current_status, $status_keys, true );
+        if ( false === $current_index ) {
+            $current_index = 0;
+        }
+
+        echo '<div class="essenza-stepper-wrap" style="margin:16px 0;width:100%;">';
+        echo '<div class="essenza-stepper" style="display:flex;align-items:center;justify-content:space-between;position:relative;width:100%;">';
+        
+        // Progress connecting bar
+        $progress_pct = count( $status_keys ) > 1 ? ( $current_index / ( count( $status_keys ) - 1 ) ) * 100 : 0;
+        echo '<div style="position:absolute;top:15px;left:0;right:0;height:3px;background:#e2e8f0;z-index:1;"></div>';
+        echo '<div style="position:absolute;top:15px;left:0;width:' . esc_attr( $progress_pct ) . '%;height:3px;background:#c5a059;z-index:2;transition:width 0.3s ease;"></div>';
+
+        foreach ( $status_keys as $idx => $st_key ) {
+            $is_completed = $idx < $current_index;
+            $is_current   = $idx === $current_index;
+            $st_info      = $statuses[ $st_key ];
+
+            $dot_bg     = $is_completed ? '#c5a059' : ( $is_current ? '#1c1c1c' : '#ffffff' );
+            $dot_border = $is_completed ? '#c5a059' : ( $is_current ? '#c5a059' : '#cbd5e1' );
+            $dot_color  = $is_completed || $is_current ? '#ffffff' : '#94a3b8';
+            $dot_label  = $is_completed ? '✓' : ( $idx + 1 );
+
+            echo '<div style="display:flex;flex-direction:column;align-items:center;position:relative;z-index:3;width:16%;text-align:center;">';
+            echo '<div style="width:30px;height:30px;border-radius:50%;background:' . esc_attr( $dot_bg ) . ';border:2px solid ' . esc_attr( $dot_border ) . ';color:' . esc_attr( $dot_color ) . ';display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;margin-bottom:6px;box-shadow:0 2px 4px rgba(0,0,0,0.06);">';
+            echo esc_html( $dot_label );
+            echo '</div>';
+            echo '<span style="font-size:10px;font-weight:' . ( $is_current ? '700' : '500' ) . ';color:' . ( $is_current ? '#1c1c1c' : '#64748b' ) . ';line-height:1.2;text-transform:uppercase;letter-spacing:0.04em;">';
+            echo esc_html( $st_info['label'] );
+            echo '</span>';
+            echo '</div>';
+        }
+
+        echo '</div>';
+        echo '</div>';
+    }
+
+    /**
      * Render Luxury Front-End Shipment Tracking Card on Customer Order View
      */
     public static function render_customer_order_shipments_tracker( $order ) {
         if ( ! $order ) return;
 
         $shipments = $order->get_meta( '_essenza_shipments' ) ?: [];
-        if ( empty( $shipments ) ) return;
 
         echo '<section class="essenza-customer-tracker" style="margin-top:40px;background:#FFFFFF;border:1px solid #E8E5DF;border-radius:12px;padding:32px;box-shadow:0 4px 20px rgba(0,0,0,0.04);">';
         echo '<div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #F0EDE8;padding-bottom:18px;margin-bottom:24px;flex-wrap:wrap;gap:12px;">';
         echo '<div>';
-        echo '<h3 style="font-family:\'Cormorant Garamond\',Georgia,serif;font-size:26px;color:#1C1C1C;margin:0 0 4px 0;">📦 Multi-Stage Delivery & Tracking Status</h3>';
-        echo '<p style="margin:0;font-size:13px;color:#6E6D6B;">Your order items are sourced across distinct fulfillment origins and may arrive in separate shipments.</p>';
+        echo '<h3 style="font-family:\'Cormorant Garamond\',Georgia,serif;font-size:26px;color:#1C1C1C;margin:0 0 4px 0;">📦 Multi-Origin Split Delivery & Tracking</h3>';
+        echo '<p style="margin:0;font-size:13px;color:#6E6D6B;">Your order items are crafted and dispatched across distinct sourcing tiers at no extra recurring charge.</p>';
         echo '</div>';
-        echo '<div style="background:#F9F8F6;border:1px solid #E8E5DF;padding:6px 14px;border-radius:6px;font-size:12px;font-weight:600;color:#C5A059;">';
-        echo 'Master Order #' . esc_html( $order->get_id() ) . ' &bull; Single Payment Paid';
+        echo '<div style="background:#F9F8F6;border:1px solid #E8E5DF;padding:8px 16px;border-radius:6px;font-size:12px;font-weight:600;color:#1C1C1C;">';
+        echo 'Master Order #' . esc_html( $order->get_id() ) . ' &bull; <span style="color:#166534;">Paid in Full ($' . number_format( floatval( $order->get_total() ), 2 ) . ' AUD)</span>';
         echo '</div>';
         echo '</div>';
 
-        echo '<div style="display:flex;flex-direction:column;gap:18px;">';
+        echo '<div style="display:flex;flex-direction:column;gap:24px;">';
 
         foreach ( $order->get_items() as $item_id => $item ) {
-            $origin = $item->get_meta( '_fulfillment_origin' ) ?: 'in_house';
-            $shipment = $shipments[ $item_id ] ?? null;
+            $origin_raw   = $item->get_meta( '_fulfillment_origin' ) ?: $item->get_meta( '_essenza_origin_source' );
+            $origin_info  = self::get_origin_info( $origin_raw );
+            $shipment     = $shipments[ $item_id ] ?? [];
 
-            $carrier  = $shipment['carrier'] ?? 'Australia Courier';
+            $carrier  = $shipment['carrier'] ?? 'Australia Post';
             $tracking = $shipment['tracking'] ?? '';
-            $status   = $shipment['status'] ?? 'pending';
+            $status   = $shipment['status'] ?? ( $origin_info['key'] === self::ORIGIN_OVERSEAS_IMPORT ? 'awaiting_import' : ( $origin_info['key'] === self::ORIGIN_EXTERNAL_SUPPLIER ? 'supplier_ordered' : 'in_stock' ) );
 
-            $origin_label = match ( $origin ) {
-                self::ORIGIN_IMPORT => '🟡 Overseas Import (Sea Freight)',
-                self::ORIGIN_LOCAL  => '🔵 Local Australian Workshop',
-                default             => '🟢 In-House Sydney Warehouse',
-            };
-
-            $status_badge = match ( $status ) {
-                'delivered'   => '<span style="background:#DCFCE7;color:#166534;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:600;">✅ Delivered</span>',
-                'dispatched'  => '<span style="background:#E0F2FE;color:#0369A1;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:600;">🚚 Out for Delivery / Dispatched</span>',
-                'in_transit'  => '<span style="background:#FEF3C7;color:#92400E;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:600;">🚢 Sea / Interstate Transit</span>',
-                'ordered'     => '<span style="background:#F3E8FF;color:#6B21A8;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:600;">📋 In Production / Workshop Ordered</span>',
-                default       => '<span style="background:#F1F5F9;color:#475569;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:600;">⏳ In Preparation</span>',
-            };
+            $statuses_data = self::get_item_statuses();
+            $curr_st_data  = $statuses_data[ $status ] ?? [ 'label' => ucfirst( $status ), 'bg' => '#f1f5f9', 'color' => '#475569', 'icon' => '⏳' ];
 
             // Carrier Link formatting
             $tracking_html = '<span>' . esc_html( $carrier ) . '</span>';
             if ( ! empty( $tracking ) ) {
                 $track_url = '#';
-                if ( stripos( $carrier, 'australia post' ) !== false || stripos( $carrier, 'auspost' ) !== false ) {
+                if ( stripos( $carrier, 'auspost' ) !== false || stripos( $carrier, 'australia post' ) !== false ) {
                     $track_url = 'https://auspost.com.au/mypost/track/#/details/' . rawurlencode( $tracking );
                 }
                 $tracking_html .= ' &bull; <strong>Tracking:</strong> ';
@@ -558,26 +751,152 @@ class Essenza_Fulfillment_Core {
                 }
             }
 
-            echo '<div style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px;background:#F9F8F6;border:1px solid #E8E5DF;border-radius:8px;flex-wrap:wrap;gap:12px;">';
-            echo '<div style="flex:1;min-width:240px;">';
-            echo '<div style="font-weight:600;font-size:15px;color:#1C1C1C;margin-bottom:4px;">' . esc_html( $item->get_name() ) . ' &times; ' . esc_html( $item->get_quantity() ) . '</div>';
+            echo '<div style="padding:22px;background:#F9F8F6;border:1px solid #E8E5DF;border-radius:10px;">';
+            echo '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px;">';
+            echo '<div>';
+            echo '<div style="font-weight:700;font-size:16px;color:#1C1C1C;margin-bottom:4px;">' . esc_html( $item->get_name() ) . ' &times; ' . esc_html( $item->get_quantity() ) . '</div>';
             echo '<div style="font-size:12px;color:#6E6D6B;display:flex;align-items:center;gap:10px;">';
-            echo '<span>' . esc_html( $origin_label ) . '</span> &bull; ';
+            echo '<span style="display:inline-block;padding:2px 8px;border-radius:4px;font-weight:600;background:' . esc_attr( $origin_info['bg'] ) . ';color:' . esc_attr( $origin_info['color'] ) . ';border:1px solid ' . esc_attr( $origin_info['border'] ) . ';">' . esc_html( $origin_info['badge'] ) . '</span> &bull; ';
             echo wp_kses_post( $tracking_html );
             echo '</div>';
             echo '</div>';
 
-            echo '<div>' . wp_kses_post( $status_badge ) . '</div>';
+            echo '<div>';
+            echo '<span style="display:inline-block;padding:6px 14px;border-radius:20px;font-size:12px;font-weight:600;background:' . esc_attr( $curr_st_data['bg'] ) . ';color:' . esc_attr( $curr_st_data['color'] ) . ';">' . esc_html( $curr_st_data['icon'] . ' ' . $curr_st_data['label'] ) . '</span>';
+            echo '</div>';
+            echo '</div>';
+
+            // Render interactive 6-step progress milestone
+            self::render_milestones_stepper( $status, $origin_info['key'] );
+
             echo '</div>';
         }
 
         echo '</div>';
 
-        echo '<div style="margin-top:20px;padding-top:16px;border-top:1px solid #F0EDE8;font-size:12px;color:#9B9A97;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">';
+        echo '<div style="margin-top:24px;padding-top:16px;border-top:1px solid #F0EDE8;font-size:12px;color:#9B9A97;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">';
         echo '<span>All shipments protected under Essenza White-Glove Transit Insurance.</span>';
         echo '<span>Questions? Contact Concierge: <a href="mailto:concierge@essenzafurniture.com.au" style="color:#C5A059;">concierge@essenzafurniture.com.au</a></span>';
         echo '</div>';
         echo '</section>';
+    }
+
+    /**
+     * Auto-provision public order tracking and Australian compliance & concierge pages
+     */
+    public static function provision_track_order_page() {
+        $pages = [
+            'track-order' => [
+                'title'   => 'Track Your Commissions',
+                'content' => '[essenza_track_order]',
+            ],
+            'shipping-policy' => [
+                'title'   => 'Freight, White-Glove Delivery & Multi-Origin Sourcing',
+                'content' => '<div class="compliance-article" style="line-height:1.8;color:#2C2C2C;max-width:880px;margin:0 auto;font-size:15px;"><p style="font-size:18px;color:#1C1C1C;font-family:\'Cormorant Garamond\',serif;line-height:1.6;margin-bottom:24px;">At Essenza Furniture, every architectural piece is handled with white-glove precision. Because our catalog embraces multi-origin sourcing across our Sydney Warehouse, local Australian master ateliers, and direct Italian sea imports, items in your order may dispatch in coordinated stages.</p><div style="background:#F9F8F6;border-left:3px solid #C5A059;padding:18px 22px;border-radius:4px;margin-bottom:30px;"><strong style="color:#1C1C1C;display:block;margin-bottom:4px;">Single Master Transaction Guarantee</strong><span>You are charged exactly once at checkout in Australian Dollars (AUD). There are zero recurring delivery fees or hidden surprise surcharges for split multi-origin dispatches.</span></div><h2 style="font-family:\'Cormorant Garamond\',serif;font-size:26px;color:#1C1C1C;margin:32px 0 14px;">1. Multi-Origin Sourcing Lead Times</h2><ul style="margin-left:20px;margin-bottom:24px;"><li style="margin-bottom:10px;"><strong>Sydney Warehouse Stock (1–3 Business Days):</strong> In-stock pieces held in our Sydney depot dispatch within 24–48 hours via premium express furniture freight.</li><li style="margin-bottom:10px;"><strong>Australian Artisan Workshops (2–3 Weeks):</strong> Handcrafted by master timber and upholstery joiners in Melbourne and Sydney. Dispatches upon workshop inspection.</li><li style="margin-bottom:10px;"><strong>Direct Italian Imports (50–75 Days / 2–3 Months):</strong> Quarried stone and bespoke seating shipped via specialized temperature-controlled sea freight from Genoa/Naples to Port Botany or Melbourne.</li></ul><h2 style="font-family:\'Cormorant Garamond\',serif;font-size:26px;color:#1C1C1C;margin:32px 0 14px;">2. White-Glove Two-Person Metro Service</h2><p style="margin-bottom:16px;">For metro areas (Sydney, Melbourne, Brisbane, Adelaide, Canberra, and Perth), orders over $2,500 AUD include our signature White-Glove delivery. A specialized two-person crew brings your furniture to your room of choice, assembles components, positions pieces to your specification, and removes all packaging materials for sustainable recycling.</p><h2 style="font-family:\'Cormorant Garamond\',serif;font-size:26px;color:#1C1C1C;margin:32px 0 14px;">3. Transit Insurance & Tracking</h2><p style="margin-bottom:24px;">Every consignment is covered by Essenza All-Risk Transit Insurance from the moment it leaves our workshop or container until placement in your home. You will receive dedicated tracking numbers and SMS notifications prior to delivery.</p><div style="margin-top:40px;padding-top:20px;border-top:1px solid #EDECE9;font-size:13px;color:#666;">Questions regarding your delivery schedule? Contact our client concierge at <a href="mailto:concierge@essenzafurniture.com.au" style="color:#C5A059;font-weight:600;">concierge@essenzafurniture.com.au</a>.</div></div>',
+            ],
+            'trade-program' => [
+                'title'   => 'Architect, Interior Designer & Trade Program',
+                'content' => '<div class="compliance-article" style="line-height:1.8;color:#2C2C2C;max-width:880px;margin:0 auto;font-size:15px;"><p style="font-size:18px;color:#1C1C1C;font-family:\'Cormorant Garamond\',serif;line-height:1.6;margin-bottom:24px;">The Essenza Trade Program partners with registered Australian architects, interior design studios, developers, and commercial specifiers to deliver bespoke architectural pieces tailored to your projects.</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:32px;"><div><strong style="display:block;font-size:16px;color:#1C1C1C;margin-bottom:6px;">Bespoke Dimensioning</strong><span style="font-size:13px;color:#666;">Customize table lengths, stone edge profiles, and upholstery grading to match your architectural floorplans.</span></div><div><strong style="display:block;font-size:16px;color:#1C1C1C;margin-bottom:6px;">Material Finishes Kit</strong><span style="font-size:13px;color:#666;">Complimentary sample boxes including Tivoli travertine, Carrara marble, French oak finishes, and bouclé fabrics.</span></div></div><h2 style="font-family:\'Cormorant Garamond\',serif;font-size:26px;color:#1C1C1C;margin:32px 0 14px;">Trade Benefits</h2><ul style="margin-left:20px;margin-bottom:24px;"><li style="margin-bottom:10px;">Tiered trade discounts across both warehouse stock and custom European imports.</li><li style="margin-bottom:10px;">Dedicated trade concierge manager managing production milestones and consolidated site deliveries.</li><li style="margin-bottom:10px;">Access to high-resolution 3D CAD, Revit, and SketchUp models for client renders.</li><li style="margin-bottom:10px;">Consolidated Australian Master Tax Invoices (GST compliant) under ABN 84 629 104 293.</li></ul><div style="background:#1C1C1C;color:#FFFFFF;border-radius:8px;padding:28px;text-align:center;margin-top:36px;"><h3 style="font-family:\'Cormorant Garamond\',serif;font-size:24px;margin-bottom:8px;color:#C5A059;">Apply for Trade Verification</h3><p style="font-size:14px;color:#D0CECA;margin-bottom:18px;">Submit your ABN, studio details, and project requirements to activate your trade account.</p><a href="mailto:trade@essenzafurniture.com.au?subject=Essenza%20Trade%20Program%20Application" style="display:inline-block;background:#C5A059;color:#1C1C1C;padding:12px 28px;font-weight:700;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;border-radius:4px;text-decoration:none;">Email Trade Concierge →</a></div></div>',
+            ],
+            'terms-conditions' => [
+                'title'   => 'Terms & Conditions of Sale',
+                'content' => '<div class="compliance-article" style="line-height:1.8;color:#2C2C2C;max-width:880px;margin:0 auto;font-size:15px;"><p style="font-size:14px;color:#6E6D6B;margin-bottom:20px;">Effective Date: 1 January 2026 &bull; Essenza Furniture Pty Ltd (ABN 84 629 104 293)</p><h2 style="font-family:\'Cormorant Garamond\',serif;font-size:24px;color:#1C1C1C;margin:28px 0 12px;">1. Master Agreement & Parties</h2><p style="margin-bottom:16px;">These Terms &amp; Conditions govern the purchase of all architectural furniture, bespoke commissions, and accessories supplied by Essenza Furniture Pty Ltd ("Essenza", "we", "us") across Australia. By completing an order via our online store or studio consultation, you agree to these terms.</p><h2 style="font-family:\'Cormorant Garamond\',serif;font-size:24px;color:#1C1C1C;margin:28px 0 12px;">2. Pricing & Currency</h2><p style="margin-bottom:16px;">All transactions, prices, and quotations are stated in Australian Dollars (AUD) and are inclusive of 10% Australian Goods and Services Tax (GST) pursuant to the <em>A New Tax System (Goods and Services Tax) Act 1999</em>. Exactly one payment charge is authorized at checkout.</p><h2 style="font-family:\'Cormorant Garamond\',serif;font-size:24px;color:#1C1C1C;margin:28px 0 12px;">3. Multi-Origin Sourcing & Deliveries</h2><p style="margin-bottom:16px;">Due to our transparent multi-origin fulfillment model, orders containing pieces from different origins (Sydney Warehouse, Australian Workshop, or Sea Freight Import) dispatch independently as each item meets quality clearance. Risk in goods passes to the purchaser upon completion of delivery to the nominated Australian address.</p><h2 style="font-family:\'Cormorant Garamond\',serif;font-size:24px;color:#1C1C1C;margin:28px 0 12px;">4. Natural Materials & Variation</h2><p style="margin-bottom:16px;">Essenza products are crafted from authentic natural materials including Italian travertine, Carrara marble, and solid French oak. Natural variations in veining, colour tone, grain pattern, and mineral fissures are inherent hallmarks of organic materials and do not constitute manufacturing defects.</p><h2 style="font-family:\'Cormorant Garamond\',serif;font-size:24px;color:#1C1C1C;margin:28px 0 12px;">5. Governing Law</h2><p style="margin-bottom:20px;">These terms are governed by the laws of New South Wales, Australia. The parties submit to the non-exclusive jurisdiction of the courts of NSW.</p></div>',
+            ],
+            'privacy-policy' => [
+                'title'   => 'Privacy Policy & Australian Privacy Principles',
+                'content' => '<div class="compliance-article" style="line-height:1.8;color:#2C2C2C;max-width:880px;margin:0 auto;font-size:15px;"><p style="font-size:14px;color:#6E6D6B;margin-bottom:20px;">Last Updated: 1 January 2026 &bull; Compliance: Privacy Act 1988 (Cth) &amp; Australian Privacy Principles (APPs)</p><p style="margin-bottom:20px;">Essenza Furniture Pty Ltd (ABN 84 629 104 293) is committed to protecting your personal privacy in accordance with the <em>Privacy Act 1988 (Cth)</em> and the thirteen Australian Privacy Principles (APPs).</p><h2 style="font-family:\'Cormorant Garamond\',serif;font-size:24px;color:#1C1C1C;margin:28px 0 12px;">1. Information We Collect</h2><p style="margin-bottom:16px;">We collect personal information necessary to provide architectural furniture, process tax invoices, and complete white-glove delivery. This includes your name, delivery address, billing address, telephone number, email, and transactional history.</p><h2 style="font-family:\'Cormorant Garamond\',serif;font-size:24px;color:#1C1C1C;margin:28px 0 12px;">2. Payment Security & PCI-DSS Compliance</h2><p style="margin-bottom:16px;">Credit card and digital wallet details are processed directly through Stripe Payments Australia Pty Ltd under bank-grade PCI-DSS Level 1 encryption. Essenza does not store or access your complete card numbers on our local servers.</p><h2 style="font-family:\'Cormorant Garamond\',serif;font-size:24px;color:#1C1C1C;margin:28px 0 12px;">3. Disclosure to Freight Partners</h2><p style="margin-bottom:16px;">To facilitate accurate multi-origin dispatch and white-glove installation, your delivery contact details are shared securely with verified courier partners (such as Australia Post, Direct Freight Express, or specialized two-man furniture logistics teams).</p><h2 style="font-family:\'Cormorant Garamond\',serif;font-size:24px;color:#1C1C1C;margin:28px 0 12px;">4. Access & Inquiries</h2><p style="margin-bottom:20px;">To access, update, or request deletion of your personal data, contact our Privacy Officer at <a href="mailto:privacy@essenzafurniture.com.au" style="color:#C5A059;font-weight:600;">privacy@essenzafurniture.com.au</a>.</p></div>',
+            ],
+            'warranty-returns' => [
+                'title'   => 'Consumer Guarantees, Warranty & Returns Policy',
+                'content' => '<div class="compliance-article" style="line-height:1.8;color:#2C2C2C;max-width:880px;margin:0 auto;font-size:15px;"><div style="background:#F0FDF4;border:1px solid #BBF7D0;color:#166534;padding:16px 20px;border-radius:6px;margin-bottom:24px;"><strong>Australian Consumer Law Notice:</strong> Our goods come with guarantees that cannot be excluded under the Australian Consumer Law (ACL). You are entitled to a replacement or refund for a major failure and compensation for any other reasonably foreseeable loss or damage.</div><h2 style="font-family:\'Cormorant Garamond\',serif;font-size:24px;color:#1C1C1C;margin:28px 0 12px;">1. Essenza Structural Warranty</h2><p style="margin-bottom:16px;">We build furniture intended to endure for generations. In addition to statutory rights under the ACL, Essenza warrants all products against structural and joinery defects:</p><ul style="margin-left:20px;margin-bottom:24px;"><li style="margin-bottom:8px;"><strong>10-Year Structural Warranty:</strong> Solid timber frames, internal joinery, and structural travertine support columns.</li><li style="margin-bottom:8px;"><strong>5-Year Cushioning Warranty:</strong> High-resilience internal foam cores, webbing, and spring suspension systems.</li><li style="margin-bottom:8px;"><strong>2-Year Surface Warranty:</strong> Hardware mechanisms, drawer runners, and bespoke upholstery stitching.</li></ul><h2 style="font-family:\'Cormorant Garamond\',serif;font-size:24px;color:#1C1C1C;margin:28px 0 12px;">2. 30-Day Return Period (In-Stock Sydney Warehouse)</h2><p style="margin-bottom:16px;">For standard catalog items dispatched from our Sydney Warehouse, we offer a 30-day return policy. Items must be in pristine, unblemished condition with original packaging intact.</p><h2 style="font-family:\'Cormorant Garamond\',serif;font-size:24px;color:#1C1C1C;margin:28px 0 12px;">3. Bespoke & Custom Commission Orders</h2><p style="margin-bottom:20px;">Custom-dimensioned stone tables and custom-upholstered pieces crafted to order cannot be returned for change of mind once stone cutting or leather cutting has commenced. Statutory consumer guarantees apply in full.</p></div>',
+            ],
+            'biosecurity' => [
+                'title'   => 'Timber Import & Biosecurity Compliance',
+                'content' => '<div class="compliance-article" style="line-height:1.8;color:#2C2C2C;max-width:880px;margin:0 auto;font-size:15px;"><p style="font-size:18px;color:#1C1C1C;font-family:\'Cormorant Garamond\',serif;line-height:1.6;margin-bottom:24px;">Essenza Furniture operates in strict compliance with the Commonwealth <em>Illegal Logging Prohibition Act 2012</em> and the Australian <em>Biosecurity Act 2015</em>.</p><h2 style="font-family:\'Cormorant Garamond\',serif;font-size:24px;color:#1C1C1C;margin:28px 0 12px;">1. Due Diligence & Legally Harvested Timber</h2><p style="margin-bottom:16px;">Every shipment of European French Oak, Italian Walnut, and Scandinavian Ash undergoes exhaustive supply chain due diligence prior to arrival in Australia. We only partner with PEFC and FSC-certified European sawmills that adhere to strict ecological reforestation standards.</p><h2 style="font-family:\'Cormorant Garamond\',serif;font-size:24px;color:#1C1C1C;margin:28px 0 12px;">2. Department of Agriculture (DAFF) Biosecurity Clearance</h2><p style="margin-bottom:16px;">All timber imported into Australian ports is inspected and treated in accordance with Department of Agriculture, Fisheries and Forestry (DAFF) biosecurity protocols. We maintain comprehensive phytosanitary certificates, kiln-drying records, and fumigation documentation to safeguard Australia\'s unique agricultural environment.</p><h2 style="font-family:\'Cormorant Garamond\',serif;font-size:24px;color:#1C1C1C;margin:28px 0 12px;">3. Stone Quarry Sustainability</h2><p style="margin-bottom:20px;">Our natural travertine and marble blocks are sourced directly from historical quarries in Tivoli and Carrara, Italy, ensuring ethical extraction practices and direct artisanal provenance without exploitative intermediary trading.</p></div>',
+            ],
+        ];
+
+        foreach ( $pages as $slug => $data ) {
+            $existing = get_page_by_path( $slug );
+            if ( ! $existing ) {
+                wp_insert_post( [
+                    'post_title'     => $data['title'],
+                    'post_name'      => $slug,
+                    'post_content'   => $data['content'],
+                    'post_status'    => 'publish',
+                    'post_type'      => 'page',
+                    'comment_status' => 'closed',
+                ] );
+            }
+        }
+    }
+
+    /**
+     * Public Order Tracking Shortcode Handler
+     */
+    public static function render_public_order_tracker_shortcode() {
+        ob_start();
+
+        $order_id = isset( $_REQUEST['order_id'] ) ? absint( wp_unslash( $_REQUEST['order_id'] ) ) : 0;
+        $email    = isset( $_REQUEST['email'] ) ? sanitize_email( wp_unslash( $_REQUEST['email'] ) ) : '';
+        $error    = '';
+        $order    = null;
+
+        if ( $order_id > 0 && ! empty( $email ) ) {
+            $potential_order = wc_get_order( $order_id );
+            if ( $potential_order && strtolower( trim( $potential_order->get_billing_email() ) ) === strtolower( trim( $email ) ) ) {
+                $order = $potential_order;
+            } else {
+                $error = __( 'No matching order was found for that Order ID and Billing Email. Please check your order confirmation details and try again.', 'essenza-fulfillment' );
+            }
+        }
+        ?>
+        <div class="essenza-public-tracker-canvas" style="max-width:960px;margin:2rem auto 5rem;padding:0 1.5rem;">
+            
+            <header style="text-align:center;margin-bottom:2.5rem;">
+                <span style="font-size:11px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:#C5A059;display:block;margin-bottom:6px;">Client Concierge Portal</span>
+                <h1 style="font-family:'Cormorant Garamond',Georgia,serif;font-size:38px;color:#1C1C1C;margin:0 0 10px 0;">Track Your Commissions</h1>
+                <p style="font-size:15px;color:#6E6D6B;max-width:600px;margin:0 auto;line-height:1.6;">Enter your Order ID and Billing Email to view live multi-origin dispatch milestones, carrier tracking, and download your Australian Tax Invoice without logging in.</p>
+            </header>
+
+            <!-- Lookup Form Card -->
+            <div style="background:#FFFFFF;border:1px solid #EDECE9;border-radius:12px;padding:2rem;box-shadow:0 6px 24px rgba(0,0,0,0.03);margin-bottom:2.5rem;">
+                <?php if ( ! empty( $error ) ) : ?>
+                    <div style="background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;padding:12px 16px;border-radius:6px;font-size:13px;margin-bottom:1.5rem;">
+                        <?php echo esc_html( $error ); ?>
+                    </div>
+                <?php endif; ?>
+
+                <form method="get" action="" style="display:grid;grid-template-columns:1fr 1fr auto;gap:1.25rem;align-items:end;">
+                    <div>
+                        <label style="display:block;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#4A4A4A;margin-bottom:6px;">Order ID</label>
+                        <input type="number" name="order_id" value="<?php echo $order_id ? esc_attr( $order_id ) : ''; ?>" placeholder="e.g. 1042" required style="width:100%;height:48px;padding:0 14px;border:1px solid #DCDAD5;border-radius:4px;background:#FAF9F7;font-size:15px;box-sizing:border-box;">
+                    </div>
+                    <div>
+                        <label style="display:block;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#4A4A4A;margin-bottom:6px;">Billing Email</label>
+                        <input type="email" name="email" value="<?php echo esc_attr( $email ); ?>" placeholder="e.g. client@example.com.au" required style="width:100%;height:48px;padding:0 14px;border:1px solid #DCDAD5;border-radius:4px;background:#FAF9F7;font-size:15px;box-sizing:border-box;">
+                    </div>
+                    <div>
+                        <button type="submit" style="height:48px;padding:0 28px;background:#1C1C1C;color:#FFFFFF;border:none;border-radius:4px;font-size:12px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;cursor:pointer;">
+                            Locate Order &rarr;
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Tracking Results -->
+            <?php if ( $order ) : ?>
+                <div class="essenza-public-order-result">
+                    <?php 
+                    self::render_customer_order_shipments_tracker( $order ); 
+                    self::render_invoice_download_button( $order );
+                    ?>
+                </div>
+            <?php endif; ?>
+
+        </div>
+        <?php
+        return ob_get_clean();
     }
 
     /**

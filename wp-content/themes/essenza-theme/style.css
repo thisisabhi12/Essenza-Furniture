@@ -79,6 +79,7 @@ Text Domain: essenza-theme
 html {
   font-size: 16px;
   scroll-behavior: smooth;
+  scroll-padding-top: 110px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -123,24 +124,10 @@ button {
    3. ANNOUNCEMENT BAR & HEADER
    ========================================================================== */
 .essenza-announcement-bar {
-  background-color: var(--color-dark);
-  color: #FFFFFF;
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  text-align: center;
-  padding: 10px var(--container-pad);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
+  display: none !important;
 }
 
-.essenza-announcement-bar span.accent {
-  color: var(--color-accent);
-}
-
+.site-header,
 .essenza-header {
   position: sticky;
   top: 0;
@@ -148,8 +135,22 @@ button {
   background-color: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--color-border);
-  height: var(--header-height);
+  min-height: var(--header-height);
+  padding-top: 1rem;
+  padding-bottom: 0.5rem;
   transition: var(--transition-smooth);
+}
+
+/* Offset sticky header when WordPress Admin Bar is present */
+.admin-bar .site-header,
+.admin-bar .essenza-header {
+  top: 32px;
+}
+@media screen and (max-width: 782px) {
+  .admin-bar .site-header,
+  .admin-bar .essenza-header {
+    top: 46px;
+  }
 }
 
 .essenza-header-inner {
@@ -333,86 +334,384 @@ button {
   flex: 1;
   overflow-y: auto;
   padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
 }
 
 .essenza-drawer-body .widget_shopping_cart_content {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  min-height: 100%;
 }
 
+/* ==========================================================================
+   4b. LUXURY MINI-CART / SHOPPING BAG DRAWER
+   ========================================================================== */
+.essenza-mini-cart-list,
 .essenza-drawer-body .woocommerce-mini-cart {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
+  list-style: none !important;
+  margin: 0 0 20px 0 !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 18px !important;
 }
 
+/* Mini Cart Item Card */
+.essenza-mini-item,
 .essenza-drawer-body .woocommerce-mini-cart-item {
-  display: grid;
-  grid-template-columns: 70px 1fr 24px;
-  gap: 16px;
-  align-items: center;
-  padding-bottom: 20px;
-  border-bottom: 1px solid var(--color-border-light);
+  display: flex !important;
+  align-items: flex-start !important;
+  gap: 16px !important;
+  padding-bottom: 18px !important;
+  border-bottom: 1px solid var(--color-border-light, #EDECE9) !important;
+  position: relative !important;
 }
 
+/* Product Thumbnail */
+.essenza-mini-thumb {
+  width: 76px !important;
+  height: 76px !important;
+  flex-shrink: 0 !important;
+  border-radius: var(--radius-sm, 6px) !important;
+  overflow: hidden !important;
+  background-color: var(--color-surface, #F9F8F6) !important;
+  border: 1px solid var(--color-border, #E8E5DF) !important;
+}
+
+.essenza-mini-thumb img,
 .essenza-drawer-body .woocommerce-mini-cart-item img {
-  width: 70px;
-  height: 70px;
-  object-fit: cover;
-  border-radius: var(--radius-sm);
-  background-color: var(--color-surface);
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  display: block !important;
 }
 
+/* Product Details Column */
+.essenza-mini-details {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+}
+
+/* Title & Remove Button Row */
+.essenza-mini-title-wrap {
+  display: flex !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+}
+
+.essenza-mini-title {
+  font-family: var(--font-serif, "Cormorant Garamond", Georgia, serif) !important;
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+  color: var(--color-dark, #1C1C1C) !important;
+  text-decoration: none !important;
+  transition: var(--transition-smooth) !important;
+  flex: 1 !important;
+  word-break: break-word !important;
+}
+
+.essenza-mini-title:hover {
+  color: var(--color-accent, #C5A059) !important;
+}
+
+.essenza-mini-remove,
+.essenza-drawer-body .woocommerce-mini-cart-item a.remove {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 22px !important;
+  height: 22px !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  color: #9CA3AF !important;
+  font-size: 18px !important;
+  line-height: 1 !important;
+  text-decoration: none !important;
+  border: none !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+  flex-shrink: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.essenza-mini-remove:hover,
+.essenza-drawer-body .woocommerce-mini-cart-item a.remove:hover {
+  background: #FEE2E2 !important;
+  color: #DC2626 !important;
+  transform: scale(1.1) !important;
+}
+
+/* Origin & Dispatch Lead Time Pill */
+.essenza-mini-origin-badge {
+  display: flex !important;
+  align-items: flex-start !important;
+  gap: 8px !important;
+  background: #FAF9F6 !important;
+  border: 1px solid #EBE7DF !important;
+  border-radius: 6px !important;
+  padding: 6px 10px !important;
+  margin: 2px 0 !important;
+}
+
+.essenza-mini-origin-badge .origin-icon {
+  font-size: 13px !important;
+  line-height: 1.3 !important;
+  flex-shrink: 0 !important;
+}
+
+.essenza-mini-origin-badge .origin-meta {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  min-width: 0 !important;
+}
+
+.essenza-mini-origin-badge .origin-name {
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: uppercase !important;
+  color: var(--color-dark, #1C1C1C) !important;
+  line-height: 1.2 !important;
+}
+
+.essenza-mini-origin-badge .origin-lead {
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
+  font-size: 11px !important;
+  color: #6E6D6B !important;
+  line-height: 1.35 !important;
+}
+
+/* Quantity & Price Row */
+.essenza-mini-price-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
+  font-size: 13px !important;
+  margin-top: 4px !important;
+}
+
+.essenza-mini-qty {
+  color: #6E6D6B !important;
+  font-size: 12px !important;
+}
+
+.essenza-mini-qty strong {
+  color: var(--color-dark, #1C1C1C) !important;
+}
+
+.essenza-mini-price {
+  font-weight: 700 !important;
+  color: var(--color-dark, #1C1C1C) !important;
+}
+
+/* Fallback for WooCommerce default variation definitions (dl.variation) */
+.essenza-drawer-body .woocommerce-mini-cart-item dl.variation {
+  display: grid !important;
+  grid-template-columns: auto 1fr !important;
+  gap: 4px 8px !important;
+  font-size: 11px !important;
+  line-height: 1.4 !important;
+  background: #FAF9F6 !important;
+  padding: 8px 10px !important;
+  border-radius: 6px !important;
+  border: 1px solid #EDECE9 !important;
+  margin: 6px 0 !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.essenza-drawer-body .woocommerce-mini-cart-item dl.variation dt {
+  font-weight: 700 !important;
+  color: var(--color-dark, #1C1C1C) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.essenza-drawer-body .woocommerce-mini-cart-item dl.variation dd {
+  margin: 0 !important;
+  padding: 0 !important;
+  color: #6E6D6B !important;
+}
+
+.essenza-drawer-body .woocommerce-mini-cart-item dl.variation dd p {
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* Transparent Multi-Origin Notice Banner */
+.essenza-mini-fulfillment-notice {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  background: #FFFDF9 !important;
+  border: 1px solid #EBE4D5 !important;
+  border-left: 3px solid var(--color-accent, #C5A059) !important;
+  border-radius: 6px !important;
+  padding: 10px 14px !important;
+  margin-top: auto !important;
+  margin-bottom: 14px !important;
+}
+
+.essenza-mini-fulfillment-notice .notice-icon {
+  font-size: 15px !important;
+  line-height: 1 !important;
+}
+
+.essenza-mini-fulfillment-notice .notice-text {
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
+  font-size: 11.5px !important;
+  line-height: 1.4 !important;
+  color: #6E6D6B !important;
+  margin: 0 !important;
+}
+
+/* Mini Cart Subtotal */
+.essenza-mini-total,
 .essenza-drawer-body .woocommerce-mini-cart__total {
-  margin-top: auto;
-  padding-top: 24px;
-  border-top: 1px solid var(--color-border);
-  display: flex;
-  justify-content: space-between;
-  font-size: 16px;
-  font-weight: 600;
+  margin-top: 6px !important;
+  padding: 16px 0 !important;
+  border-top: 1px solid var(--color-border, #E8E5DF) !important;
+  border-bottom: 1px solid var(--color-border, #E8E5DF) !important;
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  font-family: var(--font-serif, "Cormorant Garamond", Georgia, serif) !important;
+  font-size: 18px !important;
+  font-weight: 600 !important;
+  color: var(--color-dark, #1C1C1C) !important;
 }
 
+.essenza-mini-total strong,
+.essenza-drawer-body .woocommerce-mini-cart__total strong {
+  font-family: var(--font-serif, "Cormorant Garamond", Georgia, serif) !important;
+  font-size: 20px !important;
+  font-weight: 600 !important;
+  color: var(--color-dark, #1C1C1C) !important;
+}
+
+.essenza-mini-total .amount,
+.essenza-drawer-body .woocommerce-mini-cart__total .amount {
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
+  font-size: 16px !important;
+  font-weight: 700 !important;
+  color: var(--color-dark, #1C1C1C) !important;
+}
+
+/* Mini Cart Action Buttons */
+.essenza-mini-buttons,
 .essenza-drawer-body .woocommerce-mini-cart__buttons {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-top: 20px;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+  margin-top: 16px !important;
+  padding: 0 !important;
 }
 
-.essenza-drawer-body .woocommerce-mini-cart__buttons a.button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 14px 20px;
-  border-radius: var(--radius-sm);
-  font-size: 13px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  text-align: center;
-  transition: var(--transition-smooth);
-}
-
-.essenza-drawer-body .woocommerce-mini-cart__buttons a.button:first-child {
-  background-color: var(--color-surface);
-  color: var(--color-dark);
-  border: 1px solid var(--color-border);
-}
-
+.essenza-btn-checkout,
 .essenza-drawer-body .woocommerce-mini-cart__buttons a.button.checkout {
-  background-color: var(--color-dark);
-  color: #FFFFFF;
-  border: 1px solid var(--color-dark);
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 50px !important;
+  width: 100% !important;
+  background-color: var(--color-dark, #1C1C1C) !important;
+  color: #FFFFFF !important;
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.1em !important;
+  text-transform: uppercase !important;
+  border-radius: var(--radius-sm, 4px) !important;
+  text-decoration: none !important;
+  transition: var(--transition-smooth) !important;
+  border: 1px solid var(--color-dark, #1C1C1C) !important;
+  box-sizing: border-box !important;
 }
 
+.essenza-btn-checkout:hover,
 .essenza-drawer-body .woocommerce-mini-cart__buttons a.button.checkout:hover {
-  background-color: var(--color-accent);
-  border-color: var(--color-accent);
+  background-color: var(--color-accent, #C5A059) !important;
+  border-color: var(--color-accent, #C5A059) !important;
+  color: #FFFFFF !important;
+  transform: translateY(-1px) !important;
+  box-shadow: var(--shadow-md) !important;
+}
+
+.essenza-btn-view-cart,
+.essenza-drawer-body .woocommerce-mini-cart__buttons a.button:not(.checkout) {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 46px !important;
+  width: 100% !important;
+  background-color: transparent !important;
+  color: var(--color-dark, #1C1C1C) !important;
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  border-radius: var(--radius-sm, 4px) !important;
+  text-decoration: none !important;
+  border: 1px solid var(--color-border, #E8E5DF) !important;
+  transition: var(--transition-smooth) !important;
+  box-sizing: border-box !important;
+}
+
+.essenza-btn-view-cart:hover,
+.essenza-drawer-body .woocommerce-mini-cart__buttons a.button:not(.checkout):hover {
+  border-color: var(--color-dark, #1C1C1C) !important;
+  background-color: var(--color-surface, #F9F8F6) !important;
+}
+
+/* Empty State */
+.essenza-mini-empty-state {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  padding: 60px 20px !important;
+  gap: 14px !important;
+  margin: auto 0 !important;
+}
+
+.essenza-mini-empty-state .empty-icon {
+  font-size: 44px !important;
+  line-height: 1 !important;
+}
+
+.essenza-mini-empty-state .empty-title {
+  font-family: var(--font-serif, "Cormorant Garamond", Georgia, serif) !important;
+  font-size: 24px !important;
+  font-weight: 600 !important;
+  color: var(--color-dark, #1C1C1C) !important;
+  margin: 0 !important;
+}
+
+.essenza-mini-empty-state .empty-desc {
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
+  font-size: 13px !important;
+  color: #6E6D6B !important;
+  line-height: 1.6 !important;
+  max-width: 280px !important;
+  margin: 0 !important;
+}
+
+.essenza-mini-empty-state .empty-btn {
+  margin-top: 8px !important;
+  height: 46px !important;
+  padding: 0 24px !important;
 }
 
 /* ==========================================================================
@@ -470,48 +769,49 @@ button {
 
 .essenza-hero-cta {
   display: flex;
-  gap: 16px;
+  gap: 1rem;
   align-items: center;
+  flex-wrap: wrap;
 }
 
-.btn-primary {
+.btn-primary,
+.btn-secondary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 16px 36px;
-  background-color: var(--color-dark);
-  color: #FFFFFF;
+  height: 52px;
+  min-height: 52px;
+  padding: 0 32px;
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   border-radius: var(--radius-sm);
   transition: var(--transition-smooth);
+  box-sizing: border-box;
+  text-align: center;
+  line-height: 1;
+}
+
+.btn-primary {
+  gap: 10px;
+  background-color: var(--color-dark);
+  color: #FFFFFF;
   border: 1px solid var(--color-dark);
 }
 
 .btn-primary:hover {
   background-color: var(--color-accent);
   border-color: var(--color-accent);
+  color: #FFFFFF;
   transform: translateY(-2px);
   box-shadow: var(--shadow-md);
 }
 
 .btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px 32px;
   background-color: transparent;
   color: var(--color-dark);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  border-radius: var(--radius-sm);
   border: 1px solid var(--color-dark);
-  transition: var(--transition-smooth);
 }
 
 .btn-secondary:hover {
@@ -527,8 +827,7 @@ button {
 .essenza-hero-image-wrap {
   position: relative;
   border-radius: var(--radius-lg);
-  overflow: hidden;
-  box-shadow: var(--shadow-lg);
+  overflow: visible;
   background-color: #EAE6DE;
   aspect-ratio: 4/3;
 }
@@ -537,19 +836,23 @@ button {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
   transition: transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+  display: block;
 }
 
 .essenza-hero-image-wrap:hover img {
-  transform: scale(1.03);
+  transform: scale(1.02);
 }
 
-.essenza-hero-floating-card {
+.essenza-hero-floating-card,
+.multi-origin-delivery {
   position: absolute;
-  bottom: -24px;
-  left: -24px;
+  bottom: -20px;
+  left: -20px;
   background-color: #FFFFFF;
-  padding: 20px 24px;
+  padding: 18px 22px;
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-lg);
   border: 1px solid var(--color-border);
@@ -557,19 +860,25 @@ button {
   align-items: center;
   gap: 16px;
   max-width: 320px;
+  z-index: 10;
 }
 
-.essenza-hero-floating-card .icon {
+.essenza-hero-floating-card .icon,
+.multi-origin-delivery .icon {
   font-size: 28px;
+  flex-shrink: 0;
 }
 
-.essenza-hero-floating-card .text strong {
+.essenza-hero-floating-card .text strong,
+.multi-origin-delivery .text strong {
   display: block;
   font-size: 14px;
   color: var(--color-dark);
+  margin-bottom: 2px;
 }
 
-.essenza-hero-floating-card .text span {
+.essenza-hero-floating-card .text span,
+.multi-origin-delivery .text span {
   font-size: 12px;
   color: var(--color-text-muted);
 }
@@ -672,25 +981,40 @@ button {
 
 /* 4-Column Product Loop Grid & WooCommerce Archive Loop */
 .essenza-product-grid,
-.woocommerce ul.products {
+.woocommerce ul.products,
+.woocommerce-page ul.products {
   display: grid !important;
   grid-template-columns: repeat(4, 1fr) !important;
   gap: 28px !important;
   list-style: none !important;
   margin: 32px 0 60px 0 !important;
   padding: 0 !important;
+  width: 100% !important;
 }
 
 .woocommerce ul.products::before,
-.woocommerce ul.products::after {
+.woocommerce ul.products::after,
+.woocommerce-page ul.products::before,
+.woocommerce-page ul.products::after {
   display: none !important;
 }
 
+/* Structured Unified Product Card Entity */
 .woocommerce ul.products li.product,
-.woocommerce ul.products .essenza-product-card {
+.woocommerce-page ul.products li.product,
+.woocommerce ul.products li.product-card,
+.product-card,
+.essenza-product-card {
   width: 100% !important;
   margin: 0 !important;
   float: none !important;
+  display: flex !important;
+  flex-direction: column !important;
+  position: relative !important;
+  background-color: #FFFFFF;
+  border-radius: var(--radius-md);
+  transition: var(--transition-smooth);
+  box-sizing: border-box;
 }
 
 .woocommerce-products-header__title.page-title {
@@ -717,17 +1041,11 @@ button {
   color: var(--color-dark);
 }
 
-/* Product Card */
-.essenza-product-card {
-  position: relative;
-  background-color: #FFFFFF;
-  display: flex;
-  flex-direction: column;
-  transition: var(--transition-smooth);
-}
-
+/* Product Image Container (Fixed 1:1 Aspect Ratio, Overflow Hidden) */
+.product-image-container,
 .essenza-card-thumb-wrap {
   position: relative;
+  width: 100%;
   aspect-ratio: 1 / 1;
   background-color: var(--color-surface);
   border-radius: var(--radius-md);
@@ -736,18 +1054,31 @@ button {
   margin-bottom: 16px;
 }
 
-.essenza-card-thumb-wrap img {
+.product-image-container a.essenza-card-img-link,
+.essenza-card-thumb-wrap a.essenza-card-img-link {
+  display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+}
+
+.product-image-container img,
+.product-image,
+.essenza-card-thumb-wrap img,
+.essenza-product-thumb {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  display: block;
   transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.product-card:hover .product-image-container img,
 .essenza-product-card:hover .essenza-card-thumb-wrap img {
   transform: scale(1.05);
 }
 
-/* Origin Badge on Card */
+/* Stock & Sourcing Badge Anchored via Position Absolute */
+.product-badge,
 .essenza-origin-badge {
   position: absolute;
   top: 12px;
@@ -756,17 +1087,45 @@ button {
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  padding: 4px 10px;
+  padding: 5px 11px;
   border-radius: 4px;
   box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+  pointer-events: none;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 24px);
 }
 
+/* Strictly constrain all badge imagery, SVGs, and emoji icons */
+.product-badge img,
+.product-badge svg,
+.product-badge .badge-icon,
+.essenza-origin-badge img,
+.essenza-origin-badge svg,
+.essenza-origin-badge .badge-icon {
+  width: 14px !important;
+  height: 14px !important;
+  max-width: 14px !important;
+  max-height: 14px !important;
+  object-fit: contain !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.product-badge.badge-in-stock,
 .essenza-origin-badge.origin-in_house {
   background-color: var(--color-origin-warehouse-bg);
   color: var(--color-origin-warehouse);
   border: 1px solid var(--color-origin-warehouse-border);
 }
 
+.product-badge.badge-made-to-order,
 .essenza-origin-badge.origin-local_supplier {
   background-color: var(--color-origin-local-bg);
   color: var(--color-origin-local);
@@ -787,12 +1146,15 @@ button {
   right: 12px;
   z-index: 3;
   opacity: 0;
-  transform: translateY(8px);
-  transition: var(--transition-smooth);
+  pointer-events: none;
+  transform: translateY(100%);
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
 }
 
+.product-card:hover .essenza-card-action-overlay,
 .essenza-product-card:hover .essenza-card-action-overlay {
   opacity: 1;
+  pointer-events: auto;
   transform: translateY(0);
 }
 
@@ -818,27 +1180,45 @@ button {
   background-color: var(--color-accent);
 }
 
-/* Card Content Details */
+/* Product Info Container - Vertically Stacked */
+.product-info,
 .essenza-card-body {
-  display: flex;
-  flex-direction: column;
+  display: flex !important;
+  flex-direction: column !important;
   flex-grow: 1;
+  width: 100%;
 }
 
+/* Product Title with -webkit-line-clamp: 2 and min-height for strict price alignment */
+.product-title,
 .essenza-card-title {
   font-family: var(--font-serif);
   font-size: 19px;
   font-weight: 600;
   color: var(--color-dark);
-  line-height: 1.3;
-  margin-bottom: 6px;
+  line-height: 1.35;
+  margin: 0 0 8px 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: calc(1.35em * 2);
   transition: var(--transition-smooth);
 }
 
-.essenza-card-title:hover {
+.product-title a,
+.essenza-card-title a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.product-title a:hover,
+.essenza-card-title a:hover {
   color: var(--color-accent);
 }
 
+/* Product Price */
+.product-price,
 .essenza-card-price {
   font-size: 15px;
   font-weight: 600;
@@ -846,6 +1226,21 @@ button {
   margin-bottom: 10px;
 }
 
+.product-price del,
+.essenza-card-price del {
+  color: var(--color-text-light);
+  font-size: 13px;
+  margin-right: 6px;
+}
+
+.product-price ins,
+.essenza-card-price ins {
+  text-decoration: none;
+  color: var(--color-dark);
+}
+
+/* Dispatch / Lead Time Info */
+.product-dispatch,
 .essenza-card-lead-preview {
   font-size: 12px;
   color: var(--color-text-muted);
@@ -1204,15 +1599,1214 @@ button {
 }
 
 /* ==========================================================================
-   10. RESPONSIVE BREAKPOINTS (1024px, 768px, 480px)
+   9.3 WOOCOMMERCE MY ACCOUNT LUXURY EDITORIAL DASHBOARD
    ========================================================================== */
-@media (max-width: 1024px) {
-  .essenza-product-grid {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 20px;
+/* Contain Global Viewport & Prevent Horizontal Overflow */
+html,
+body,
+.site,
+.site-main,
+.woocommerce-account,
+.woocommerce-account .site-main,
+.woocommerce-account .entry-content,
+.woocommerce-account .essenza-container {
+  max-width: 100vw !important;
+  overflow-x: clip !important;
+  box-sizing: border-box !important;
+}
+
+/* Centered Canvas Wrapper on My Account page */
+.woocommerce-account .entry-content,
+.woocommerce-page.woocommerce-account .entry-content {
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+}
+
+/* Logged-In Client Dashboard: 2-column sidebar + content flex layout */
+.woocommerce-account .woocommerce,
+.woocommerce-account.logged-in .woocommerce,
+.woocommerce-account.logged-in .entry-content > .woocommerce,
+.woocommerce-account .woocommerce:has(.woocommerce-MyAccount-navigation),
+.essenza-account-wrapper {
+  display: flex !important;
+  flex-direction: row !important;
+  gap: 32px !important;
+  max-width: 1280px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  padding: 40px 24px !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  align-items: flex-start !important;
+  min-height: 55vh;
+}
+
+/* Notices wrapper and alerts span full width across top */
+.woocommerce-account .woocommerce-notices-wrapper,
+.woocommerce-account .woocommerce-NoticeGroup,
+.woocommerce-account .woocommerce-message,
+.woocommerce-account .woocommerce-error,
+.woocommerce-account .woocommerce-info {
+  width: 100% !important;
+  margin-bottom: 1.5rem !important;
+}
+
+/* Left Sidebar Navigation (Fixed width) */
+.woocommerce-account .woocommerce-MyAccount-navigation,
+.woocommerce-account .essenza-account-sidebar {
+  flex: 0 0 280px !important;
+  width: 280px !important;
+  max-width: 280px !important;
+  box-sizing: border-box !important;
+  float: none !important;
+}
+
+/* Right Content Column (Prevents flex-child blowout) */
+.woocommerce-account .woocommerce-MyAccount-content,
+.woocommerce-account .essenza-account-content {
+  flex: 1 1 0% !important;
+  min-width: 0 !important; /* Critical: allows CSS grid children to shrink cleanly */
+  width: 100% !important;
+  box-sizing: border-box !important;
+  float: none !important;
+}
+
+/* Responsive: stack sidebar and content vertically at <= 860px */
+@media (max-width: 860px) {
+  .woocommerce-account .woocommerce,
+  .woocommerce-account.logged-in .woocommerce,
+  .woocommerce-account.logged-in .entry-content > .woocommerce,
+  .woocommerce-account .woocommerce:has(.woocommerce-MyAccount-navigation),
+  .essenza-account-wrapper {
+    flex-direction: column !important;
+    gap: 24px !important;
+    padding: 24px 16px 40px !important;
   }
+
+  .woocommerce-account .woocommerce-MyAccount-navigation,
+  .woocommerce-account .essenza-account-sidebar {
+    flex: 1 1 auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    position: static !important;
+  }
+
+  .woocommerce-account .woocommerce-MyAccount-content,
+  .woocommerce-account .essenza-account-content {
+    flex: 1 1 auto !important;
+    width: 100% !important;
+  }
+}
+
+/* ==========================================================================
+   9.4 WOOCOMMERCE LOGGED-OUT AUTHENTICATION SCREEN (UNIFIED LUXURY TAB CARD)
+   ========================================================================== */
+/* Centered Canvas Container */
+.essenza-auth-container {
+  display: flex !important;
+  justify-content: center !important;
+  align-items: center !important;
+  min-height: 60vh !important;
+  padding: 3rem 1.5rem 5rem !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  margin: 0 auto !important;
+}
+
+/* Single Unified Luxury Card */
+.essenza-auth-card {
+  width: 100% !important;
+  max-width: 480px !important;
+  background: #ffffff !important;
+  border: 1px solid #edece9 !important;
+  border-radius: 12px !important;
+  padding: 2.5rem 2.25rem !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.04) !important;
+  box-sizing: border-box !important;
+}
+
+/* Minimal Luxury Tabs */
+.essenza-auth-tabs {
+  display: flex !important;
+  border-bottom: 1px solid #edece9 !important;
+  margin-bottom: 2rem !important;
+}
+
+.auth-tab-btn {
+  flex: 1 !important;
+  background: none !important;
+  border: none !important;
+  padding: 0.85rem 0 !important;
+  font-family: inherit !important;
+  font-size: 0.95rem !important;
+  font-weight: 500 !important;
+  color: #767676 !important;
+  cursor: pointer !important;
+  border-bottom: 2px solid transparent !important;
+  transition: all 0.25s ease !important;
+  text-align: center !important;
+}
+
+.auth-tab-btn.active {
+  color: #111111 !important;
+  font-weight: 600 !important;
+  border-bottom: 2px solid #111111 !important;
+}
+
+/* Form Panes */
+.essenza-auth-pane {
+  display: none;
+}
+
+.essenza-auth-pane.active {
+  display: block;
+  animation: fadeIn 0.25s ease-in-out;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Form Controls */
+.essenza-auth-card .form-row {
+  margin-bottom: 1.25rem !important;
+  padding: 0 !important;
+}
+
+.essenza-auth-card label {
+  display: block !important;
+  font-size: 0.75rem !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  color: #4a4a4a !important;
+  margin-bottom: 0.4rem !important;
+}
+
+.essenza-auth-card input.input-text {
+  width: 100% !important;
+  height: 48px !important;
+  padding: 0 14px !important;
+  border: 1px solid #dcdad5 !important;
+  border-radius: 4px !important;
+  background-color: #faf9f7 !important;
+  font-size: 0.95rem !important;
+  box-sizing: border-box !important;
+  transition: border-color 0.2s ease, background-color 0.2s ease !important;
+}
+
+.essenza-auth-card input.input-text:focus {
+  outline: none !important;
+  border-color: #111111 !important;
+  background-color: #ffffff !important;
+}
+
+/* Checkbox and Lost Password Rows */
+.essenza-auth-card .woocommerce-form-login__rememberme {
+  display: flex !important;
+  align-items: center !important;
+  gap: 0.5rem !important;
+  font-size: 0.85rem !important;
+  color: #555 !important;
+  margin: 0.75rem 0 !important;
+}
+
+.essenza-auth-card .lost_password {
+  margin-top: 1rem !important;
+  font-size: 0.85rem !important;
+  text-align: center !important;
+}
+
+.essenza-auth-card .lost_password a {
+  color: #666666 !important;
+  text-decoration: underline !important;
+  transition: color 0.2s ease !important;
+}
+
+.essenza-auth-card .lost_password a:hover {
+  color: #000000 !important;
+}
+
+.essenza-auth-card .reg-notice {
+  font-size: 0.85rem !important;
+  color: #666666 !important;
+  line-height: 1.5 !important;
+  margin-bottom: 1rem !important;
+}
+
+/* Full Width Submit Button */
+.essenza-auth-card button.button,
+.essenza-auth-card .woocommerce-button,
+.essenza-auth-card form.login .button,
+.essenza-auth-card form.register .button {
+  width: 100% !important;
+  height: 48px !important;
+  background-color: #111111 !important;
+  color: #ffffff !important;
+  border: none !important;
+  border-radius: 4px !important;
+  font-size: 0.85rem !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  cursor: pointer !important;
+  margin-top: 0.75rem !important;
+  transition: background-color 0.2s ease !important;
+}
+
+.essenza-auth-card button.button:hover,
+.essenza-auth-card .woocommerce-button:hover,
+.essenza-auth-card form.login .button:hover,
+.essenza-auth-card form.register .button:hover {
+  background-color: #333333 !important;
+}
+
+/* Mobile & Tablet Responsiveness */
+@media (max-width: 520px) {
+  .essenza-auth-container {
+    padding: 1.5rem 1rem 3rem !important;
+  }
+
+  .essenza-auth-card {
+    padding: 1.75rem 1.25rem !important;
+  }
+}
+
+/* ==========================================================================
+   9.5 LUXURY MY ACCOUNT NAVIGATION & DASHBOARD
+   ========================================================================== */
+/* My Account Navigation Sidebar */
+.woocommerce-MyAccount-navigation,
+.essenza-account-sidebar {
+  background: #FFFFFF !important;
+  border: 1px solid #EDECE9 !important;
+  border-radius: 12px !important;
+  padding: 24px 20px !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.02) !important;
+  position: sticky;
+  top: calc(var(--header-height) + 24px);
+  z-index: 10;
+}
+
+.admin-bar .woocommerce-MyAccount-navigation,
+.admin-bar .essenza-account-sidebar {
+  top: calc(var(--header-height) + 56px);
+}
+
+/* User Card Summary */
+.essenza-account-user-card {
+  display: flex !important;
+  align-items: center !important;
+  gap: 14px !important;
+  padding-bottom: 20px !important;
+  margin-bottom: 20px !important;
+  border-bottom: 1px solid #F0EDE8 !important;
+}
+
+.essenza-account-avatar {
+  width: 46px !important;
+  height: 46px !important;
+  border-radius: 50% !important;
+  background-color: #FAF9F6 !important;
+  border: 1.5px solid var(--color-accent, #C5A059) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+}
+
+.essenza-avatar-initial {
+  font-family: var(--font-serif, "Cormorant Garamond", Georgia, serif) !important;
+  font-size: 22px !important;
+  font-weight: 600 !important;
+  color: var(--color-accent, #C5A059) !important;
+  line-height: 1 !important;
+}
+
+.essenza-account-user-meta {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  min-width: 0 !important;
+}
+
+.essenza-account-user-meta .user-greeting {
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.14em !important;
+  color: var(--color-accent, #C5A059) !important;
+  line-height: 1.2 !important;
+}
+
+.essenza-account-user-meta .user-name {
+  font-family: var(--font-serif, "Cormorant Garamond", Georgia, serif) !important;
+  font-size: 18px !important;
+  font-weight: 600 !important;
+  color: var(--color-dark, #1C1C1C) !important;
+  line-height: 1.25 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+/* Navigation List: Strictly Bullet-Free */
+.woocommerce-MyAccount-navigation ul,
+.essenza-account-nav-list {
+  list-style: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+}
+
+.woocommerce-MyAccount-navigation ul li,
+.essenza-account-nav-list li {
+  list-style: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.woocommerce-MyAccount-navigation ul li::before,
+.woocommerce-MyAccount-navigation ul li::after,
+.essenza-account-nav-list li::before,
+.essenza-account-nav-list li::after {
+  display: none !important;
+  content: none !important;
+}
+
+.woocommerce-MyAccount-navigation ul li a,
+.essenza-account-nav-list li a {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 11px 14px !important;
+  border-radius: var(--radius-sm, 6px) !important;
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.07em !important;
+  text-transform: uppercase !important;
+  color: #555555 !important;
+  text-decoration: none !important;
+  transition: all 0.2s ease !important;
+  border: 1px solid transparent !important;
+}
+
+.woocommerce-MyAccount-navigation ul li a .nav-icon,
+.essenza-account-nav-list li a .nav-icon {
+  margin-right: 12px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 20px !important;
+  height: 20px !important;
+  color: #777777 !important;
+  transition: color 0.2s ease !important;
+}
+
+.woocommerce-MyAccount-navigation ul li a .nav-label,
+.essenza-account-nav-list li a .nav-label {
+  flex: 1 !important;
+}
+
+.woocommerce-MyAccount-navigation ul li a .nav-arrow,
+.essenza-account-nav-list li a .nav-arrow {
+  font-size: 14px !important;
+  opacity: 0 !important;
+  transform: translateX(-4px) !important;
+  transition: all 0.2s ease !important;
+  color: var(--color-accent, #C5A059) !important;
+}
+
+.woocommerce-MyAccount-navigation ul li a:hover,
+.essenza-account-nav-list li a:hover {
+  background-color: #FAF9F6 !important;
+  border-color: #EDECE9 !important;
+  color: var(--color-dark, #1C1C1C) !important;
+}
+
+.woocommerce-MyAccount-navigation ul li a:hover .nav-icon,
+.essenza-account-nav-list li a:hover .nav-icon {
+  color: var(--color-accent, #C5A059) !important;
+}
+
+.woocommerce-MyAccount-navigation ul li a:hover .nav-arrow,
+.essenza-account-nav-list li a:hover .nav-arrow {
+  opacity: 1 !important;
+  transform: translateX(0) !important;
+}
+
+/* Active Link State */
+.woocommerce-MyAccount-navigation ul li.is-active a,
+.woocommerce-MyAccount-navigation ul li a[aria-current="page"],
+.essenza-account-nav-list li.is-active a {
+  background-color: var(--color-dark, #1C1C1C) !important;
+  color: #FFFFFF !important;
+  font-weight: 600 !important;
+  border-color: var(--color-dark, #1C1C1C) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08) !important;
+}
+
+.woocommerce-MyAccount-navigation ul li.is-active a .nav-icon,
+.woocommerce-MyAccount-navigation ul li a[aria-current="page"] .nav-icon,
+.essenza-account-nav-list li.is-active a .nav-icon {
+  color: var(--color-accent, #C5A059) !important;
+}
+
+.woocommerce-MyAccount-navigation ul li.is-active a .nav-arrow,
+.woocommerce-MyAccount-navigation ul li a[aria-current="page"] .nav-arrow,
+.essenza-account-nav-list li.is-active a .nav-arrow {
+  opacity: 1 !important;
+  transform: translateX(0) !important;
+  color: var(--color-accent, #C5A059) !important;
+}
+
+/* Logout Navigation Item */
+.woocommerce-MyAccount-navigation-link--customer-logout {
+  margin-top: 12px !important;
+  padding-top: 12px !important;
+  border-top: 1px solid #F0EDE8 !important;
+}
+
+.woocommerce-MyAccount-navigation-link--customer-logout a:hover {
+  background-color: #FEF2F2 !important;
+  border-color: #FECACA !important;
+  color: #DC2626 !important;
+}
+
+.woocommerce-MyAccount-navigation-link--customer-logout a:hover .nav-icon {
+  color: #DC2626 !important;
+}
+
+/* ==========================================================================
+   9.6 CLIENT SANCTUARY DASHBOARD CONTENT
+   ========================================================================== */
+.woocommerce-MyAccount-content,
+.essenza-account-content {
+  min-width: 0 !important;
+}
+
+.essenza-dashboard-header {
+  margin-bottom: 24px;
+}
+
+.essenza-dashboard-title {
+  font-family: var(--font-serif, "Cormorant Garamond", Georgia, serif) !important;
+  font-size: 36px !important;
+  font-weight: 500 !important;
+  color: var(--color-dark, #1C1C1C) !important;
+  margin: 6px 0 8px 0 !important;
+  line-height: 1.15 !important;
+}
+
+.essenza-dashboard-subtitle {
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
+  font-size: 14.5px !important;
+  line-height: 1.65 !important;
+  color: var(--color-text-muted, #6E6D6B) !important;
+  margin: 0 !important;
+  max-width: 780px !important;
+}
+
+.essenza-dashboard-subtitle a.essenza-logout-link {
+  color: var(--color-accent, #C5A059) !important;
+  text-decoration: underline !important;
+  text-underline-offset: 3px !important;
+  font-weight: 500 !important;
+}
+
+/* Sanctuary Status Strip */
+.essenza-dashboard-stats {
+  display: grid !important;
+  grid-template-columns: repeat(3, 1fr) !important;
+  gap: 16px !important;
+  margin: 24px 0 28px 0 !important;
+  background: #FAF9F6 !important;
+  border: 1px solid #EDECE9 !important;
+  border-radius: var(--radius-md, 8px) !important;
+  padding: 16px 22px !important;
+}
+
+@media (max-width: 768px) {
+  .essenza-dashboard-stats {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+}
+
+.essenza-dashboard-stats .stat-item {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 3px !important;
+}
+
+.essenza-dashboard-stats .stat-label {
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.1em !important;
+  text-transform: uppercase !important;
+  color: #8A8884 !important;
+}
+
+.essenza-dashboard-stats .stat-value {
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  color: var(--color-dark, #1C1C1C) !important;
+}
+
+/* Quick Action Editorial Cards & 3-Column Card Grid */
+.essenza-dashboard-cards,
+.essenza-account-grid,
+.woocommerce-MyAccount-content .row,
+.woocommerce-MyAccount-content [class*="grid"] {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 24px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  margin: 0 0 32px 0 !important;
+}
+
+@media (max-width: 1080px) {
+  .essenza-dashboard-cards,
+  .essenza-account-grid,
+  .woocommerce-MyAccount-content .row,
+  .woocommerce-MyAccount-content [class*="grid"] {
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)) !important;
+    gap: 20px !important;
+  }
+}
+
+@media (max-width: 600px) {
+  .essenza-dashboard-cards,
+  .essenza-account-grid,
+  .woocommerce-MyAccount-content .row,
+  .woocommerce-MyAccount-content [class*="grid"] {
+    grid-template-columns: 1fr !important;
+    gap: 16px !important;
+  }
+}
+
+.essenza-dashboard-card {
+  min-width: 0 !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  word-break: break-word !important;
+  background: #FFFFFF !important;
+  border: 1px solid #EDECE9 !important;
+  border-radius: 12px !important;
+  padding: 26px 22px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  text-decoration: none !important;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.02) !important;
+}
+
+.essenza-dashboard-card:hover {
+  transform: translateY(-3px) !important;
+  border-color: var(--color-accent, #C5A059) !important;
+  box-shadow: 0 10px 26px rgba(197, 160, 89, 0.12) !important;
+}
+
+.essenza-dashboard-card .card-icon-badge {
+  width: 44px !important;
+  height: 44px !important;
+  border-radius: 50% !important;
+  background-color: #FAF9F6 !important;
+  border: 1px solid #EDECE9 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  color: var(--color-accent, #C5A059) !important;
+  margin-bottom: 16px !important;
+  transition: all 0.3s ease !important;
+}
+
+.essenza-dashboard-card:hover .card-icon-badge {
+  background-color: var(--color-dark, #1C1C1C) !important;
+  border-color: var(--color-dark, #1C1C1C) !important;
+  color: #FFFFFF !important;
+}
+
+.essenza-dashboard-card h4 {
+  font-family: var(--font-serif, "Cormorant Garamond", Georgia, serif) !important;
+  font-size: 19px !important;
+  font-weight: 600 !important;
+  color: var(--color-dark, #1C1C1C) !important;
+  margin: 0 0 8px 0 !important;
+  line-height: 1.3 !important;
+}
+
+.essenza-dashboard-card p {
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
+  font-size: 13px !important;
+  line-height: 1.6 !important;
+  color: var(--color-text-muted, #6E6D6B) !important;
+  margin: 0 0 18px 0 !important;
+  flex-grow: 1 !important;
+}
+
+.essenza-dashboard-card .card-link {
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.1em !important;
+  color: var(--color-accent, #C5A059) !important;
+  margin-top: auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  transition: transform 0.2s ease !important;
+}
+
+.essenza-dashboard-card:hover .card-link {
+  transform: translateX(3px) !important;
+}
+
+/* Private Architectural Concierge Banner */
+.essenza-concierge-card {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 24px !important;
+  background: #FFFDF9 !important;
+  border: 1px solid #EAE3D2 !important;
+  border-left: 4px solid var(--color-accent, #C5A059) !important;
+  border-radius: 10px !important;
+  padding: 26px 30px !important;
+  box-shadow: 0 4px 16px rgba(197, 160, 89, 0.06) !important;
+  margin-top: 8px !important;
+}
+
+@media (max-width: 980px) {
+  .essenza-concierge-card {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 18px !important;
+    padding: 20px 22px !important;
+  }
+}
+
+.essenza-concierge-card .concierge-content {
+  flex: 1 !important;
+}
+
+.essenza-concierge-card .concierge-tag {
+  display: inline-block !important;
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.12em !important;
+  text-transform: uppercase !important;
+  color: var(--color-accent, #C5A059) !important;
+  margin-bottom: 4px !important;
+}
+
+.essenza-concierge-card .concierge-title {
+  font-family: var(--font-serif, "Cormorant Garamond", Georgia, serif) !important;
+  font-size: 22px !important;
+  font-weight: 600 !important;
+  color: var(--color-dark, #1C1C1C) !important;
+  margin: 0 0 6px 0 !important;
+  line-height: 1.3 !important;
+}
+
+.essenza-concierge-card .concierge-desc {
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
+  font-size: 13.5px !important;
+  color: var(--color-text-muted, #6E6D6B) !important;
+  margin: 0 !important;
+  line-height: 1.6 !important;
+  max-width: 620px !important;
+}
+
+.essenza-concierge-card .concierge-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  flex-shrink: 0 !important;
+  flex-wrap: wrap !important;
+}
+
+.essenza-concierge-card .concierge-btn {
+  height: 44px !important;
+  min-height: 44px !important;
+  padding: 0 20px !important;
+  font-size: 11.5px !important;
+  letter-spacing: 0.08em !important;
+  text-decoration: none !important;
+}
+
+/* Orders Table */
+.woocommerce-table--order-history,
+table.my_account_orders {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  margin: 24px 0;
+}
+
+.woocommerce-table--order-history th,
+table.my_account_orders th {
+  background: var(--color-surface);
+  padding: 16px 20px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-dark);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+}
+
+.woocommerce-table--order-history td,
+table.my_account_orders td {
+  padding: 18px 20px;
+  font-size: 14px;
+  color: var(--color-text-main);
+  border-bottom: 1px solid var(--color-border-light);
+}
+
+.woocommerce-table--order-history tr:last-child td,
+table.my_account_orders tr:last-child td {
+  border-bottom: none;
+}
+
+.woocommerce-button.button.view {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 16px;
+  background: var(--color-dark);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border-radius: var(--radius-sm);
+  transition: var(--transition-smooth);
+}
+
+.woocommerce-button.button.view:hover {
+  background: var(--color-accent);
+}
+
+/* Addresses Section */
+.woocommerce-Addresses,
+.u-columns.woocommerce-Addresses {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin: 24px 0;
+}
+
+@media (max-width: 680px) {
+  .woocommerce-Addresses,
+  .u-columns.woocommerce-Addresses {
+    grid-template-columns: 1fr;
+  }
+}
+
+.woocommerce-Address {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 24px;
+  box-shadow: var(--shadow-sm);
+}
+
+.woocommerce-Address header.title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.woocommerce-Address header.title h3 {
+  font-family: var(--font-serif);
+  font-size: 22px;
+  font-weight: 500;
+  color: var(--color-dark);
+  margin: 0;
+}
+
+.woocommerce-Address header.title a.edit {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-accent);
+}
+
+.woocommerce-Address address {
+  font-style: normal;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--color-text-muted);
+}
+
+/* ==========================================================================
+   9b. WOOCOMMERCE NOTICES & ALERTS (MESSAGES, INFO, ERRORS)
+   ========================================================================== */
+.woocommerce-message,
+.woocommerce-info,
+.woocommerce-error,
+.woocommerce-noreviews,
+p.no-comments {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: wrap !important;
+  gap: 20px !important;
+  padding: 16px 22px !important;
+  border-radius: var(--radius-sm, 4px) !important;
+  margin: 0 0 28px 0 !important;
+  font-size: 14px !important;
+  line-height: 1.6 !important;
+  color: var(--color-dark, #1C1C1C) !important;
+  background: #FAF9F6 !important;
+  border: 1px solid #EDECE9 !important;
+  border-left: 4px solid var(--color-accent, #C5A059) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02) !important;
+  outline: none !important;
+  position: relative !important;
+  clear: both !important;
+}
+
+.woocommerce-message:focus,
+.woocommerce-info:focus,
+.woocommerce-error:focus,
+.woocommerce-message:focus-visible,
+.woocommerce-info:focus-visible,
+.woocommerce-error:focus-visible {
+  outline: none !important;
+  box-shadow: 0 0 0 2px rgba(197, 160, 89, 0.25) !important;
+}
+
+.woocommerce-message::before,
+.woocommerce-info::before,
+.woocommerce-error::before {
+  display: none !important;
+}
+
+/* Notice Inner Layout Separation */
+.essenza-notice-content {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+
+.essenza-notice-icon {
+  font-size: 16px !important;
+  line-height: 1 !important;
+  flex-shrink: 0 !important;
+}
+
+.essenza-notice-text {
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
+  font-size: 13.5px !important;
+  line-height: 1.55 !important;
+  color: inherit !important;
+  word-break: break-word !important;
+}
+
+.essenza-notice-action {
+  flex-shrink: 0 !important;
+  margin-left: auto !important;
+}
+
+/* Success Message */
+.woocommerce-message {
+  background: #F0FDF4 !important;
+  border-color: #BBF7D0 !important;
+  border-left-color: #16A34A !important;
+  color: #14532D !important;
+}
+
+/* Error Message */
+.woocommerce-error {
+  background: #FEF2F2 !important;
+  border-color: #FECACA !important;
+  border-left-color: #DC2626 !important;
+  color: #991B1B !important;
+  list-style: none !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 8px !important;
+}
+
+.woocommerce-error li {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  width: 100% !important;
+}
+
+.essenza-error-icon {
+  font-weight: 700 !important;
+  font-size: 16px !important;
+  color: #DC2626 !important;
+  flex-shrink: 0 !important;
+}
+
+/* Buttons inside notices (e.g. Resend link, View Cart button) */
+.woocommerce-message .button,
+.woocommerce-info .button,
+.woocommerce-error .button,
+.woocommerce-message a.button,
+.woocommerce-info a.button,
+.woocommerce-error a.button {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  float: none !important;
+  order: 2 !important;
+  margin: 0 !important;
+  padding: 8px 18px !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  line-height: 1 !important;
+  background: var(--color-dark, #1C1C1C) !important;
+  color: #FFFFFF !important;
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  border-radius: var(--radius-sm, 4px) !important;
+  border: 1px solid var(--color-dark, #1C1C1C) !important;
+  white-space: nowrap !important;
+  cursor: pointer !important;
+  text-decoration: none !important;
+  transition: var(--transition-smooth) !important;
+  box-shadow: none !important;
+}
+
+.woocommerce-message .button:hover,
+.woocommerce-info .button:hover,
+.woocommerce-error .button:hover,
+.woocommerce-message a.button:hover,
+.woocommerce-info a.button:hover,
+.woocommerce-error a.button:hover {
+  background: var(--color-accent, #C5A059) !important;
+  border-color: var(--color-accent, #C5A059) !important;
+  color: #FFFFFF !important;
+  transform: translateY(-1px) !important;
+}
+
+/* ==========================================================================
+   9c. ACCOUNT DETAILS & EDIT ACCOUNT FORM
+   ========================================================================== */
+.essenza-edit-account-wrap {
+  max-width: 820px;
+}
+
+.essenza-edit-account-header {
+  margin-bottom: 28px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--color-border, #E8E5DF);
+}
+
+.essenza-account-subheading {
+  font-family: var(--font-serif, "Cormorant Garamond", Georgia, serif) !important;
+  font-size: 28px !important;
+  font-weight: 500 !important;
+  color: var(--color-dark, #1C1C1C) !important;
+  margin: 0 0 6px 0 !important;
+}
+
+.essenza-account-subheading-desc {
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
+  font-size: 13.5px !important;
+  color: var(--color-text-muted, #6E6D6B) !important;
+  margin: 0 !important;
+  line-height: 1.5 !important;
+}
+
+.essenza-form-row-group {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 20px !important;
+  margin-bottom: 22px !important;
+}
+
+.essenza-form-row-group .form-row {
+  width: 100% !important;
+  float: none !important;
+  margin: 0 !important;
+}
+
+@media (max-width: 680px) {
+  .essenza-form-row-group {
+    grid-template-columns: 1fr !important;
+    gap: 16px !important;
+  }
+}
+
+.woocommerce-EditAccountForm {
+  max-width: 820px;
+}
+
+.woocommerce-EditAccountForm .form-row-first,
+.woocommerce-EditAccountForm .woocommerce-form-row--first {
+  width: calc(50% - 10px) !important;
+  float: left !important;
+  clear: left !important;
+  margin-bottom: 22px !important;
+}
+
+.woocommerce-EditAccountForm .form-row-last,
+.woocommerce-EditAccountForm .woocommerce-form-row--last {
+  width: calc(50% - 10px) !important;
+  float: right !important;
+  clear: none !important;
+  margin-bottom: 22px !important;
+}
+
+.woocommerce-EditAccountForm .form-row-wide,
+.woocommerce-EditAccountForm .woocommerce-form-row--wide {
+  width: 100% !important;
+  clear: both !important;
+  margin-bottom: 22px !important;
+}
+
+.woocommerce-EditAccountForm label {
+  display: block !important;
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  color: var(--color-dark, #1C1C1C) !important;
+  margin-bottom: 8px !important;
+}
+
+.woocommerce-EditAccountForm label .required {
+  color: #DC2626 !important;
+}
+
+.woocommerce-EditAccountForm input.input-text {
+  height: 48px !important;
+  padding: 0 16px !important;
+  border: 1px solid var(--color-border, #E8E5DF) !important;
+  border-radius: var(--radius-sm, 4px) !important;
+  font-size: 14px !important;
+  background: #FFFFFF !important;
+  color: var(--color-dark, #1C1C1C) !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  transition: var(--transition-smooth) !important;
+}
+
+.woocommerce-EditAccountForm input.input-text:focus {
+  border-color: var(--color-accent, #C5A059) !important;
+  outline: none !important;
+  box-shadow: 0 0 0 3px rgba(197, 160, 89, 0.18) !important;
+}
+
+#account_display_name_description {
+  display: block !important;
+  font-size: 12px !important;
+  color: var(--color-text-muted, #6E6D6B) !important;
+  margin-top: 6px !important;
+  font-style: italic !important;
+  line-height: 1.5 !important;
+}
+
+.woocommerce-EditAccountForm fieldset {
+  border: 1px solid var(--color-border, #E8E5DF) !important;
+  border-radius: var(--radius-md, 8px) !important;
+  padding: 28px !important;
+  margin: 32px 0 24px 0 !important;
+  background: var(--color-surface, #F9F8F6) !important;
+  clear: both !important;
+}
+
+.woocommerce-EditAccountForm fieldset legend {
+  font-family: var(--font-serif, "Cormorant Garamond", Georgia, serif) !important;
+  font-size: 22px !important;
+  font-weight: 500 !important;
+  color: var(--color-dark, #1C1C1C) !important;
+  padding: 0 10px !important;
+  background: transparent !important;
+}
+
+.woocommerce-EditAccountForm button[name="save_account_details"] {
+  height: 50px !important;
+  padding: 0 36px !important;
+  background-color: var(--color-dark, #1C1C1C) !important;
+  color: #FFFFFF !important;
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.1em !important;
+  text-transform: uppercase !important;
+  border-radius: var(--radius-sm, 4px) !important;
+  border: none !important;
+  cursor: pointer !important;
+  transition: var(--transition-smooth) !important;
+  margin-top: 12px !important;
+}
+
+.woocommerce-EditAccountForm button[name="save_account_details"]:hover {
+  background-color: var(--color-accent, #C5A059) !important;
+  transform: translateY(-2px) !important;
+  box-shadow: var(--shadow-md) !important;
+}
+
+@media (max-width: 680px) {
+  .woocommerce-EditAccountForm .form-row-first,
+  .woocommerce-EditAccountForm .woocommerce-form-row--first,
+  .woocommerce-EditAccountForm .form-row-last,
+  .woocommerce-EditAccountForm .woocommerce-form-row--last {
+    width: 100% !important;
+    float: none !important;
+  }
+}
+
+/* ==========================================================================
+   10. RESPONSIVE BREAKPOINTS (Desktop ≥1200px, 821px–1199px, 481px–820px, ≤480px)
+   ========================================================================== */
+/* Laptop / Scaled Desktop (821px – 1199px): 3 columns, 20px gap */
+@media (max-width: 1199px) {
+  .essenza-product-grid,
+  .woocommerce ul.products,
+  .woocommerce-page ul.products {
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 20px !important;
+  }
+}
+
+@media (max-width: 1024px) {
   .essenza-hero-title {
     font-size: 44px;
+  }
+  .essenza-hero-floating-card,
+  .multi-origin-delivery {
+    bottom: 16px;
+    left: 16px;
+    max-width: calc(100% - 32px);
+    box-shadow: var(--shadow-md);
   }
   .essenza-footer-grid {
     grid-template-columns: 1fr 1fr;
@@ -1220,9 +2814,20 @@ button {
   }
 }
 
+/* Tablet (481px – 820px): 2 columns, 18px gap */
+@media (max-width: 820px) {
+  .essenza-product-grid,
+  .woocommerce ul.products,
+  .woocommerce-page ul.products {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 18px !important;
+  }
+}
+
 @media (max-width: 768px) {
   :root {
     --header-height: 70px;
+    --container-pad: 20px;
   }
   .essenza-nav {
     display: none; /* Can be expanded with mobile drawer */
@@ -1234,15 +2839,29 @@ button {
   .essenza-hero-visual {
     order: -1;
   }
-  .essenza-hero-floating-card {
-    display: none;
+  .essenza-hero-cta {
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: wrap;
+    gap: 1rem;
+    width: 100%;
+  }
+  .btn-primary,
+  .btn-secondary {
+    width: 100%;
+    min-width: 100%;
+  }
+  .essenza-hero-floating-card,
+  .multi-origin-delivery {
+    display: flex;
+    position: static;
+    margin-top: 16px;
+    max-width: 100%;
+    transform: none;
+    box-shadow: var(--shadow-sm);
   }
   .essenza-pillars-grid {
     grid-template-columns: 1fr;
-    gap: 16px;
-  }
-  .essenza-product-grid {
-    grid-template-columns: repeat(2, 1fr);
     gap: 16px;
   }
   .essenza-editorial-grid {
@@ -1258,12 +2877,16 @@ button {
   }
 }
 
+/* Mobile (≤480px): 1 column, 24px gap */
 @media (max-width: 480px) {
   .essenza-hero-title {
-    font-size: 34px;
+    font-size: 32px;
   }
-  .essenza-product-grid {
-    grid-template-columns: 1fr;
+  .essenza-product-grid,
+  .woocommerce ul.products,
+  .woocommerce-page ul.products {
+    grid-template-columns: 1fr !important;
+    gap: 24px !important;
   }
   .essenza-footer-grid {
     grid-template-columns: 1fr;
@@ -1274,4 +2897,310 @@ button {
     gap: 16px;
     text-align: center;
   }
+}
+
+/* ==========================================================================
+   10. MULTI-ORIGIN SPLIT FULFILLMENT, CART, CHECKOUT & TRACKING
+   ========================================================================== */
+/* Transparent Split Delivery Banner */
+.essenza-split-notice-banner {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: #FFFDF9;
+  border: 1px solid #E8E2D2;
+  border-left: 4px solid var(--color-accent, #C5A059);
+  border-radius: var(--radius-md, 8px);
+  padding: 18px 24px;
+  margin-bottom: 2rem;
+  box-shadow: 0 2px 8px rgba(197, 160, 89, 0.06);
+}
+
+.essenza-split-notice-banner .banner-icon {
+  font-size: 26px;
+  line-height: 1;
+}
+
+.essenza-split-notice-banner .banner-text {
+  flex: 1;
+}
+
+.essenza-split-notice-banner .banner-text strong {
+  display: block;
+  font-size: 14px;
+  color: var(--color-dark, #1C1C1C);
+  margin-bottom: 3px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.essenza-split-notice-banner .banner-text p {
+  margin: 0;
+  font-size: 13px;
+  color: #6E6D6B;
+  line-height: 1.5;
+}
+
+.essenza-split-notice-banner .banner-badge {
+  background: #F9F8F6;
+  border: 1px solid #E8E5DF;
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-accent, #C5A059);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Multi-Origin Cart Package Groupings */
+.essenza-cart-packages {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  margin-bottom: 2rem;
+}
+
+.essenza-package-card {
+  background: #FFFFFF;
+  border: 1px solid #EDECE9;
+  border-radius: var(--radius-lg, 12px);
+  padding: 24px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.02);
+}
+
+.essenza-package-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 16px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid #F0EDE8;
+}
+
+.essenza-package-header .pkg-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.essenza-package-header .pkg-icon {
+  font-size: 24px;
+}
+
+.essenza-package-header .pkg-name {
+  font-family: var(--font-serif, "Cormorant Garamond", Georgia, serif);
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--color-dark, #1C1C1C);
+  margin: 0;
+}
+
+.essenza-package-header .pkg-timeline {
+  font-size: 12px;
+  color: #6E6D6B;
+}
+
+.essenza-package-header .pkg-count {
+  font-size: 12px;
+  font-weight: 600;
+  background: #F9F8F6;
+  border: 1px solid #E8E5DF;
+  padding: 4px 10px;
+  border-radius: 20px;
+  color: var(--color-dark, #1C1C1C);
+}
+
+/* Cart Actions Bar */
+.essenza-cart-actions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--color-surface, #F9F8F6);
+  border: 1px solid #EDECE9;
+  border-radius: var(--radius-md, 8px);
+  padding: 16px 20px;
+  margin-bottom: 2.5rem;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+/* Checkout 2-Column Split Layout */
+.essenza-checkout-grid {
+  display: grid !important;
+  grid-template-columns: 1.15fr 0.85fr !important;
+  gap: 3.5rem !important;
+  align-items: start !important;
+}
+
+@media (max-width: 960px) {
+  .essenza-checkout-grid {
+    grid-template-columns: 1fr !important;
+    gap: 2rem !important;
+  }
+}
+
+.essenza-review-card {
+  background: #FFFFFF;
+  border: 1px solid #EDECE9;
+  border-radius: var(--radius-lg, 12px);
+  padding: 2rem;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.03);
+}
+
+.essenza-review-title {
+  font-family: var(--font-serif, "Cormorant Garamond", Georgia, serif);
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--color-dark, #1C1C1C);
+  margin: 0 0 1.25rem 0;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid #F0EDE8;
+}
+
+/* Checkout Review Table Package Row */
+.package-header-row th {
+  background: #F9F8F6 !important;
+  color: var(--color-dark, #1C1C1C) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.04em !important;
+  padding: 10px 14px !important;
+  border-top: 1px solid #E8E5DF !important;
+}
+
+.package-header-row .pkg-header-icon {
+  margin-right: 6px;
+}
+
+/* Master Order Header */
+.essenza-order-master-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #FFFFFF;
+  border: 1px solid #EDECE9;
+  border-radius: var(--radius-lg, 12px);
+  padding: 24px 28px;
+  margin-bottom: 2rem;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.02);
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.master-tag {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-accent, #C5A059);
+}
+
+.master-title {
+  font-family: var(--font-serif, "Cormorant Garamond", Georgia, serif);
+  font-size: 30px;
+  font-weight: 600;
+  color: var(--color-dark, #1C1C1C);
+  margin: 4px 0 6px 0;
+}
+
+.master-subtitle {
+  font-size: 13px;
+  color: #6E6D6B;
+  margin: 0;
+}
+
+.paid-in-full-pill {
+  display: inline-block;
+  background: #DCFCE7;
+  color: #166534;
+  border: 1px solid #BBF7D0;
+  border-radius: 20px;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tax-invoice-link-btn {
+  display: inline-block;
+  background: var(--color-dark, #1C1C1C);
+  color: #FFFFFF !important;
+  border-radius: 4px;
+  padding: 8px 16px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-decoration: none;
+  transition: var(--transition-smooth);
+  margin-left: 10px;
+}
+
+.tax-invoice-link-btn:hover {
+  background: var(--color-accent, #C5A059);
+}
+
+/* =============================================================================
+   11. LUXURY STRIPE PAYMENT GATEWAY & CHECKOUT STYLING
+   ============================================================================= */
+.woocommerce-checkout #payment ul.payment_methods li.payment_method_essenza_stripe {
+  border-radius: 6px;
+  border: 1px solid #EDECE9;
+  background: #FFFFFF;
+  margin-bottom: 12px;
+  overflow: hidden;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.woocommerce-checkout #payment ul.payment_methods li.payment_method_essenza_stripe:hover {
+  border-color: #DCD9D2;
+}
+
+.woocommerce-checkout #payment ul.payment_methods li.payment_method_essenza_stripe > label {
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif);
+  font-weight: 600;
+  color: var(--color-dark, #1C1C1C);
+  display: flex;
+  align-items: center;
+  padding: 16px 20px;
+  cursor: pointer;
+}
+
+.woocommerce-checkout #payment ul.payment_methods li.payment_method_essenza_stripe div.payment_box {
+  background: #FDFCFB !important;
+  border-top: 1px solid #F0EEE9 !important;
+  padding: 20px !important;
+  margin: 0 !important;
+}
+
+.woocommerce-checkout #payment ul.payment_methods li.payment_method_essenza_stripe div.payment_box::before {
+  display: none !important;
+}
+
+.essenza-stripe-payment-box #essenza-card-element {
+  background: #FFFFFF !important;
+  border: 1px solid #DCD9D2 !important;
+  border-radius: 4px;
+  padding: 14px 16px;
+  transition: all 0.2s ease;
+}
+
+.essenza-stripe-payment-box #essenza-card-element.StripeElement--focus {
+  border-color: var(--color-accent, #C5A059) !important;
+  box-shadow: 0 0 0 1px var(--color-accent, #C5A059) !important;
+}
+
+.essenza-stripe-payment-box #essenza-card-element.StripeElement--invalid {
+  border-color: #DC2626 !important;
+}
+
+#essenza-card-errors {
+  font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif);
+  font-size: 13px;
+  font-weight: 500;
+  color: #DC2626;
+  margin-top: 8px;
 }
