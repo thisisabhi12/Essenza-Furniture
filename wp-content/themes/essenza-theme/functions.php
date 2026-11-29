@@ -250,3 +250,51 @@ require_once get_template_directory() . '/inc/class-essenza-admin-dashboard.php'
 if ( ! class_exists( 'Essenza_Fulfillment_Core' ) && file_exists( WP_PLUGIN_DIR . '/essenza-fulfillment-core/essenza-fulfillment-core.php' ) ) {
     require_once WP_PLUGIN_DIR . '/essenza-fulfillment-core/essenza-fulfillment-core.php';
 }
+
+/**
+ * 1. Polyfill window.crypto.randomUUID for non-HTTPS / Local Development
+ * Prevents third-party marketing scripts (Reddit, Snapchat) from throwing uncaught TypeErrors
+ * that break checkout event dispatching and unblocking.
+ */
+function essenza_crypto_random_uuid_polyfill() {
+    ?>
+    <script>
+    if (typeof window.crypto === 'undefined') { window.crypto = {}; }
+    if (typeof window.crypto.randomUUID !== 'function') {
+        window.crypto.randomUUID = function() {
+            return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+                var r = Math.random() * 16 | 0, v = c === 'x' ? r : (r & 0x3 | 0x8);
+                return v.toString(16);
+            });
+        };
+    }
+    </script>
+    <?php
+}
+add_action( 'wp_head', 'essenza_crypto_random_uuid_polyfill', 1 );
+
+/**
+ * 2. Dequeue Conflicting UPE & Express Checkout Scripts from Official Stripe Plugin
+ * Prevents woocommerce-gateway-stripe from placing infinite blockUI spinners on #order_review
+ * when essenza_stripe is the active luxury gateway.
+ */
+function essenza_cleanup_conflicting_stripe_assets() {
+    wp_dequeue_script( 'wc-stripe-upe-classic' );
+    wp_deregister_script( 'wc-stripe-upe-classic' );
+    wp_dequeue_script( 'wc_stripe_express_checkout' );
+    wp_dequeue_script( 'woocommerce_stripe' );
+}
+add_action( 'wp_enqueue_scripts', 'essenza_cleanup_conflicting_stripe_assets', 999 );
+
+/**
+ * 3. Clean Order Review Fragments
+ * Strips conflicting extraneous fragment wrappers from third-party Stripe plugins
+ * so standard WooCommerce unblock() completes cleanly.
+ */
+function essenza_clean_order_review_fragments( $fragments ) {
+    if ( isset( $fragments['#wc-stripe-checkout-session-data'] ) ) {
+        unset( $fragments['#wc-stripe-checkout-session-data'] );
+    }
+    return $fragments;
+}
+add_filter( 'woocommerce_update_order_review_fragments', 'essenza_clean_order_review_fragments', 999 );

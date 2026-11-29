@@ -2100,9 +2100,12 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
         // Edit Product Button Click
         document.addEventListener('click', function(e) {
             const editBtn = e.target.closest('.btn-edit-product');
-            if (!editBtn) return;
+            if (!editBtn || editBtn.disabled) return;
 
             const pid = editBtn.dataset.id;
+            const origHtml = editBtn.innerHTML;
+            editBtn.disabled = true;
+            editBtn.innerHTML = '<span>Loading...</span>';
             modalHeading.textContent = `Edit Furniture Piece #${pid}`;
             saveBtnText.textContent = 'Update & Sync Piece';
 
@@ -2111,6 +2114,8 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             fetch(`${AJAX_URL}?action=essenza_admin_get_product_data&security=${NONCE}&product_id=${pid}`)
             .then(res => res.json())
             .then(data => {
+                editBtn.disabled = false;
+                editBtn.innerHTML = origHtml;
                 if (!data.success) {
                     showToast(data.data.message || 'Error fetching product', 'error');
                     return;
@@ -2164,7 +2169,11 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
 
                 modalBackdrop.classList.add('open');
             })
-            .catch(() => showToast('Error connecting to server.', 'error'));
+            .catch(() => {
+                editBtn.disabled = false;
+                editBtn.innerHTML = origHtml;
+                showToast('Error connecting to server.', 'error');
+            });
         });
 
         // Quick Toggle Visibility (Publish / Draft)
@@ -2647,7 +2656,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
                     }).join('');
 
                     return `
-                        <div class="line-item-fulfillment-card" id="item-card-${item.id}">
+                        <div class="line-item-fulfillment-card" id="item-card-${item.item_id}">
                             <div class="item-card-header">
                                 <div>
                                     <div class="item-title">${escapeHtml(item.name)} <span style="font-weight:400;color:var(--text-muted);">&times; ${item.qty}</span></div>
@@ -2661,26 +2670,26 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
                             <div class="line-item-fulfillment-grid">
                                 <div class="form-group" style="margin-bottom:0;">
                                     <label class="form-label" style="font-size:11px;">Fulfillment Stage (1 of 6)</label>
-                                    <select class="form-control item-field-status" data-item-id="${item.id}" style="font-size:12px;">
+                                    <select class="form-control item-field-status" data-item-id="${item.item_id}" style="font-size:12px;">
                                         ${statusOptions}
                                     </select>
                                 </div>
                                 <div class="form-group" style="margin-bottom:0;">
                                     <label class="form-label" style="font-size:11px;">Carrier Name</label>
-                                    <input type="text" class="form-control item-field-carrier" data-item-id="${item.id}" value="${escapeHtml(item.carrier || '')}" placeholder="e.g. Australia Post / Direct Freight" style="font-size:12px;">
+                                    <input type="text" class="form-control item-field-carrier" data-item-id="${item.item_id}" value="${escapeHtml(item.carrier || '')}" placeholder="e.g. Australia Post / Direct Freight" style="font-size:12px;">
                                 </div>
                                 <div class="form-group" style="margin-bottom:0;">
                                     <label class="form-label" style="font-size:11px;">Tracking Number / URL</label>
-                                    <input type="text" class="form-control item-field-tracking" data-item-id="${item.id}" value="${escapeHtml(item.tracking || '')}" placeholder="e.g. AP12345678AU" style="font-size:12px;">
+                                    <input type="text" class="form-control item-field-tracking" data-item-id="${item.item_id}" value="${escapeHtml(item.tracking || '')}" placeholder="e.g. AP12345678AU" style="font-size:12px;">
                                 </div>
                             </div>
 
                             <div class="item-card-footer">
                                 <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-muted);cursor:pointer;">
-                                    <input type="checkbox" class="item-field-notify" data-item-id="${item.id}">
+                                    <input type="checkbox" class="item-field-notify" data-item-id="${item.item_id}">
                                     <span>Send dispatch email update to ${escapeHtml(order.customer_name)}</span>
                                 </label>
-                                <button type="button" class="btn-update-item btn-save-line-item" data-order-id="${order.id}" data-item-id="${item.id}">
+                                <button type="button" class="btn-update-item btn-save-line-item" data-order-id="${order.id}" data-item-id="${item.item_id}">
                                     <span>Update Item Status</span>
                                 </button>
                             </div>

@@ -3185,7 +3185,14 @@ p.no-comments {
   border: 1px solid #DCD9D2 !important;
   border-radius: 4px;
   padding: 14px 16px;
+  cursor: text !important;
   transition: all 0.2s ease;
+}
+
+/* Prevent blockUI overlay from blocking user input clicks */
+.woocommerce-checkout #payment .blockOverlay,
+.woocommerce-checkout .woocommerce-checkout-review-order .blockOverlay {
+  pointer-events: none !important;
 }
 
 .essenza-stripe-payment-box #essenza-card-element.StripeElement--focus {

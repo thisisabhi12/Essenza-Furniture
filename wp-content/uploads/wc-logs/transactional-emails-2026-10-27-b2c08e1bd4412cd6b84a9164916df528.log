@@ -1,5 +1,0 @@
-2026-10-27T18:57:49+00:00 WARNING Email "new_order" for order #44 failed to send: Could not instantiate mail function. CONTEXT: {"email_type":"new_order","status":"failed","recipient":"root","order":44}
-2026-10-27T18:57:52+00:00 WARNING Email "customer_processing_order" for order #44 failed to send: Could not instantiate mail function. CONTEXT: {"email_type":"customer_processing_order","status":"failed","recipient":"root","order":44}
-2026-10-27T18:57:55+00:00 WARNING Email "customer_completed_order" for order #44 failed to send: Could not instantiate mail function. CONTEXT: {"email_type":"customer_completed_order","status":"failed","recipient":"guest","order":44}
-2026-10-27T18:58:29+00:00 INFO Email "customer_completed_order" for order #45 sent CONTEXT: {"email_type":"customer_completed_order","status":"sent","recipient":"root","order":45}
-2026-10-27T18:58:29+00:00 INFO Email "new_order" for order #45 sent CONTEXT: {"email_type":"new_order","status":"sent","recipient":"root","order":45}

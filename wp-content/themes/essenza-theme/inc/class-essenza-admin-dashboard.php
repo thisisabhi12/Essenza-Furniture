@@ -617,12 +617,47 @@ class Essenza_Admin_Dashboard {
             'order'   => 'DESC',
         ] );
 
-        $data = [];
+        $data    = [];
+        $metrics = [
+            'total'            => 0,
+            'partial_dispatch' => 0,
+            'awaiting_import'  => 0,
+            'delivered'        => 0,
+        ];
+
         foreach ( $orders as $order ) {
-            $data[] = self::get_order_row_payload( $order );
+            $payload = self::get_order_row_payload( $order );
+            $data[]  = $payload;
+            $metrics['total']++;
+
+            $has_import    = false;
+            $all_delivered = ! empty( $payload['items'] );
+            foreach ( $payload['items'] as $itm ) {
+                if ( 'awaiting_import' === $itm['status'] ) {
+                    $has_import = true;
+                }
+                if ( 'delivered' !== $itm['status'] ) {
+                    $all_delivered = false;
+                }
+            }
+            if ( 'partially-shipped' === $payload['status'] ) {
+                $metrics['partial_dispatch']++;
+            }
+            if ( $has_import ) {
+                $metrics['awaiting_import']++;
+            }
+            if ( $all_delivered || 'completed' === $payload['status'] ) {
+                $metrics['delivered']++;
+            }
         }
 
-        wp_send_json_success( [ 'orders' => $data ] );
+        $item_statuses = class_exists( 'Essenza_Fulfillment_Core' ) ? Essenza_Fulfillment_Core::get_item_statuses() : [];
+
+        wp_send_json_success( [
+            'orders'        => $data,
+            'metrics'       => $metrics,
+            'item_statuses' => $item_statuses,
+        ] );
     }
 
     /**
@@ -721,14 +756,41 @@ class Essenza_Admin_Dashboard {
         ];
         $order->update_meta_data( '_essenza_shipments', $shipments );
 
+        // Automatically sync master order status based on line-item progress
+        $total_items      = count( $order->get_items() );
+        $dispatched_count = 0;
+        $delivered_count  = 0;
+        foreach ( $order->get_items() as $itm_id => $itm ) {
+            $st = $shipments[ $itm_id ]['status'] ?? ( $itm->get_meta( '_fulfillment_status' ) ?: 'in_stock' );
+            if ( in_array( $st, [ 'in_transit', 'ready_for_white_glove', 'delivered' ], true ) ) {
+                $dispatched_count++;
+            }
+            if ( 'delivered' === $st ) {
+                $delivered_count++;
+            }
+        }
+        if ( $delivered_count === $total_items && $total_items > 0 ) {
+            if ( $order->get_status() !== 'completed' ) {
+                $order->set_status( 'completed', __( 'Automated: All items delivered via Ops Portal.', 'essenza-fulfillment' ) );
+            }
+        } elseif ( $dispatched_count > 0 && $dispatched_count < $total_items ) {
+            if ( $order->get_status() !== 'partially-shipped' ) {
+                $order->set_status( 'partially-shipped', __( 'Automated: Partial items dispatched via Ops Portal.', 'essenza-fulfillment' ) );
+            }
+        }
+
+        $email_notice = '';
         if ( $notify && class_exists( 'Essenza_Fulfillment_Core' ) ) {
-            Essenza_Fulfillment_Core::send_partial_shipment_notification_email( $order, $item_id, $status, $carrier, $tracking );
+            $sent = Essenza_Fulfillment_Core::send_partial_shipment_notification_email( $order, $item_id, $status, $carrier, $tracking );
+            $email_notice = $sent
+                ? ' ' . __( 'Dispatch email sent to client.', 'essenza-theme' )
+                : ' ' . __( '(Note: local SMTP/mail server is not configured, so email was not sent.)', 'essenza-theme' );
         }
 
         $order->save();
 
         wp_send_json_success( [
-            'message' => __( 'Line-item fulfillment updated successfully.', 'essenza-theme' ),
+            'message' => __( 'Line-item fulfillment updated successfully.', 'essenza-theme' ) . $email_notice,
             'order'   => self::get_order_row_payload( $order ),
         ] );
     }

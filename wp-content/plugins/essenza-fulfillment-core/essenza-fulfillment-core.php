@@ -657,7 +657,7 @@ class Essenza_Fulfillment_Core {
         $message .= "Essenza Furniture Client Concierge\n";
         $message .= "ABN 84 629 104 293 | Sydney, Australia\n";
 
-        wp_mail( $to_email, $subject, $message, [ 'Content-Type: text/plain; charset=UTF-8' ] );
+        return (bool) wp_mail( $to_email, $subject, $message, [ 'Content-Type: text/plain; charset=UTF-8' ] );
     }
 
     /**

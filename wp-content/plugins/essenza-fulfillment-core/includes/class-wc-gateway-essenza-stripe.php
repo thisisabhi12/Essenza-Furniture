@@ -121,6 +121,31 @@ class WC_Gateway_Essenza_Stripe extends WC_Payment_Gateway {
     }
 
     /**
+     * Check if the gateway is running in mock/simulated sandbox mode
+     */
+    public function is_mock_key() {
+        $pub_key = $this->get_publishable_key();
+        $sec_key = $this->get_secret_key();
+
+        if ( empty( $pub_key ) || empty( $sec_key ) ) {
+            return true;
+        }
+        if ( strpos( $pub_key, 'Mock' ) !== false || strpos( $pub_key, 'PASTE_' ) !== false ) {
+            return true;
+        }
+        if ( strpos( $sec_key, 'Mock' ) !== false || strpos( $sec_key, 'PASTE_' ) !== false ) {
+            return true;
+        }
+        if ( ! preg_match( '/^pk_(test|live)_[0-9a-zA-Z]{20,}$/', $pub_key ) ) {
+            return true;
+        }
+        if ( ! preg_match( '/^sk_(test|live)_[0-9a-zA-Z]{20,}$/', $sec_key ) ) {
+            return true;
+        }
+        return false;
+    }
+
+    /**
      * Admin Settings Form Fields
      */
     public function init_form_fields() {
@@ -212,21 +237,30 @@ class WC_Gateway_Essenza_Stripe extends WC_Payment_Gateway {
             return;
         }
 
-        // Official Stripe.js v3
-        wp_enqueue_script( 'stripe-v3', 'https://js.stripe.com/v3/', [], '3.0', true );
+        $is_mock = $this->is_mock_key();
+        $js_path = dirname( __FILE__ ) . '/../assets/js/essenza-stripe.js';
+        $js_ver  = file_exists( $js_path ) ? (string) filemtime( $js_path ) : '1.0.3';
+
+        $deps = [ 'jquery' ];
+        // Official Stripe.js v3 is enqueued in <head> so it is ready before checkout scripts execute
+        if ( ! $is_mock ) {
+            wp_enqueue_script( 'stripe-v3', 'https://js.stripe.com/v3/', [], '3.0', false );
+            $deps[] = 'stripe-v3';
+        }
 
         // Custom Luxury Stripe Elements Controller
         wp_register_script(
             'essenza-stripe-checkout',
             plugins_url( 'assets/js/essenza-stripe.js', dirname( __FILE__ ) ),
-            [ 'jquery', 'stripe-v3' ],
-            '1.0.0',
+            $deps,
+            $js_ver,
             true
         );
 
         wp_localize_script( 'essenza-stripe-checkout', 'essenza_stripe_params', [
             'publishable_key' => $pub_key,
             'is_test'         => $this->is_test_mode(),
+            'is_mock'         => $is_mock,
             'currency'        => 'aud',
             'locale'          => 'en-AU',
             'ajax_url'        => admin_url( 'admin-ajax.php' ),
@@ -247,6 +281,7 @@ class WC_Gateway_Essenza_Stripe extends WC_Payment_Gateway {
         }
 
         $pub_key = $this->get_publishable_key();
+        $is_mock = $this->is_mock_key();
         ?>
         <div class="essenza-stripe-payment-box" style="background:#FFFFFF;border:1px solid #E5E3DE;border-radius:6px;padding:20px;box-shadow:0 2px 8px rgba(0,0,0,0.02);">
             
@@ -261,10 +296,38 @@ class WC_Gateway_Essenza_Stripe extends WC_Payment_Gateway {
                 </div>
             </div>
 
-            <!-- Stripe Elements Mount Container -->
-            <div id="essenza-card-element" style="padding:12px 14px;border:1px solid #DCD9D2;border-radius:4px;background:#FAFAF9;transition:border-color 0.2s ease;">
-                <!-- Stripe.js mounts card input here -->
-            </div>
+            <?php if ( $is_mock ) : ?>
+                <!-- Interactive Test Mode Card Inputs (Direct User Entry in Sandbox) -->
+                <div id="essenza-card-element" style="border:1px solid #DCD9D2;border-radius:6px;background:#FAFAF9;padding:16px;">
+                    <div class="essenza-card-inputs-grid" style="display:flex;flex-direction:column;gap:12px;">
+                        <div>
+                            <label for="essenza_card_number" style="display:block;font-size:11px;font-weight:600;color:#6E6D6B;margin-bottom:5px;text-transform:uppercase;letter-spacing:0.5px;">Card Number</label>
+                            <div style="position:relative;">
+                                <input type="text" id="essenza_card_number" name="essenza_card_number" placeholder="4242 4242 4242 4242" value="4242 4242 4242 4242" maxlength="19" autocomplete="cc-number" style="width:100%;padding:10px 14px;border:1px solid #DCD9D2;border-radius:4px;font-size:15px;color:#1C1C1C;background:#FFFFFF;box-sizing:border-box;outline:none;-webkit-appearance:none;font-family:inherit;">
+                                <span style="position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:14px;color:#9B9A97;pointer-events:none;">💳</span>
+                            </div>
+                        </div>
+                        <div style="display:flex;gap:12px;">
+                            <div style="flex:1;">
+                                <label for="essenza_card_exp" style="display:block;font-size:11px;font-weight:600;color:#6E6D6B;margin-bottom:5px;text-transform:uppercase;letter-spacing:0.5px;">Expires (MM / YY)</label>
+                                <input type="text" id="essenza_card_exp" name="essenza_card_exp" placeholder="MM / YY" value="12/28" maxlength="7" autocomplete="cc-exp" style="width:100%;padding:10px 14px;border:1px solid #DCD9D2;border-radius:4px;font-size:15px;color:#1C1C1C;background:#FFFFFF;box-sizing:border-box;outline:none;-webkit-appearance:none;font-family:inherit;">
+                            </div>
+                            <div style="flex:1;">
+                                <label for="essenza_card_cvc" style="display:block;font-size:11px;font-weight:600;color:#6E6D6B;margin-bottom:5px;text-transform:uppercase;letter-spacing:0.5px;">Security Code (CVC)</label>
+                                <input type="text" id="essenza_card_cvc" name="essenza_card_cvc" placeholder="CVC" value="123" maxlength="4" autocomplete="cc-csc" style="width:100%;padding:10px 14px;border:1px solid #DCD9D2;border-radius:4px;font-size:15px;color:#1C1C1C;background:#FFFFFF;box-sizing:border-box;outline:none;-webkit-appearance:none;font-family:inherit;">
+                            </div>
+                        </div>
+                        <div style="font-size:11px;color:#C5A059;font-weight:600;display:flex;align-items:center;gap:6px;margin-top:2px;">
+                            <span>⚡</span> <span>Sandbox Simulator Active &bull; Test Card 4242 Editable &amp; Ready</span>
+                        </div>
+                    </div>
+                </div>
+            <?php else : ?>
+                <!-- Stripe Elements Mount Container (Production / Real Stripe Key) -->
+                <div id="essenza-card-element" style="min-height:46px;padding:12px 14px;border:1px solid #DCD9D2;border-radius:4px;background:#FAFAF9;transition:border-color 0.2s ease;">
+                    <!-- Stripe.js mounts card input here -->
+                </div>
+            <?php endif; ?>
 
             <!-- Error display -->
             <div id="essenza-card-errors" role="alert" style="color:#DC2626;font-size:12px;margin-top:8px;display:none;"></div>
@@ -322,9 +385,14 @@ class WC_Gateway_Essenza_Stripe extends WC_Payment_Gateway {
 
         $payment_method_id = isset( $_POST['essenza_stripe_payment_method_id'] ) ? sanitize_text_field( wp_unslash( $_POST['essenza_stripe_payment_method_id'] ) ) : '';
 
-        // If in test mode with mock keys and no payment method, simulate success cleanly
+        // If in test mode with mock keys or unauthenticated placeholders, simulate success cleanly
         $secret_key = $this->get_secret_key();
-        $is_mock_test = ( strpos( $secret_key, 'Mock' ) !== false || empty( $secret_key ) );
+        $is_mock_test = (
+            empty( $secret_key ) ||
+            strpos( $secret_key, 'Mock' ) !== false ||
+            strpos( $secret_key, 'PASTE_' ) !== false ||
+            ! preg_match( '/^sk_(test|live)_[0-9a-zA-Z]{20,}$/', $secret_key )
+        );
 
         if ( $is_mock_test ) {
             // Local dev simulation
@@ -347,14 +415,20 @@ class WC_Gateway_Essenza_Stripe extends WC_Payment_Gateway {
             ];
         }
 
+        // When live or real test keys are active, ensure payment method was collected
+        if ( empty( $payment_method_id ) ) {
+            wc_add_notice( __( 'Please enter your card details to complete payment.', 'essenza-fulfillment' ), 'error' );
+            return [ 'result' => 'fail' ];
+        }
+
         // Real Stripe REST API Invocation
         $endpoint = 'https://api.stripe.com/v1/payment_intents';
         $post_args = [
             'amount'               => $amount_cents,
             'currency'             => $currency,
-            'description'          => sprintf( 'Essenza Furniture Order #%s (%s)', $order->get_order_number(), $order->get_billing_email() ),
-            'statement_descriptor' => 'ESSENZA FURNITURE',
-            'confirmation_method'  => 'automatic',
+            'description'                 => sprintf( 'Essenza Furniture Order #%s (%s)', $order->get_order_number(), $order->get_billing_email() ),
+            'statement_descriptor_suffix' => 'ESSENZA FURNITURE',
+            'confirmation_method'         => 'automatic',
             'confirm'              => 'true',
             'return_url'           => $this->get_return_url( $order ),
             'receipt_email'        => $order->get_billing_email(),
@@ -466,7 +540,13 @@ class WC_Gateway_Essenza_Stripe extends WC_Payment_Gateway {
         }
 
         $secret_key = $this->get_secret_key();
-        if ( empty( $secret_key ) || strpos( $secret_key, 'Mock' ) !== false ) {
+        $is_mock_secret = (
+            empty( $secret_key ) ||
+            strpos( $secret_key, 'Mock' ) !== false ||
+            strpos( $secret_key, 'PASTE_' ) !== false ||
+            ! preg_match( '/^sk_(test|live)_[0-9a-zA-Z]{20,}$/', $secret_key )
+        );
+        if ( $is_mock_secret ) {
             // Simulated refund for dev
             $order->add_order_note( sprintf( __( 'Simulated refund of %s AUD processed for: %s', 'essenza-fulfillment' ), wc_price( $amount ), esc_html( $reason ) ) );
             return true;
@@ -528,8 +608,8 @@ class WC_Gateway_Essenza_Stripe extends WC_Payment_Gateway {
 
         // Signature verification if webhook secret is configured
         $wh_secret = $this->get_webhook_secret();
-        if ( ! empty( $wh_secret ) && ! empty( $sig_header ) ) {
-            if ( ! $this->verify_stripe_signature( $payload, $sig_header, $wh_secret ) ) {
+        if ( ! empty( $wh_secret ) ) {
+            if ( empty( $sig_header ) || ! $this->verify_stripe_signature( $payload, $sig_header, $wh_secret ) ) {
                 wp_die( 'Invalid signature', 'Webhook Error', [ 'response' => 403 ] );
             }
         }

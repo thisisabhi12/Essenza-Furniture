@@ -1,0 +1,28 @@
+# WordPress Git Ignore
+wp-config.php
+wp-config-local.php
+.env
+.env.*
+*.log
+sitemap.xml
+sitemap.xml.gz
+
+# Uploads and temporary files
+/wp-content/uploads/
+/wp-content/upgrade/
+/wp-content/cache/
+/wp-content/backups/
+
+# Node & dependencies
+node_modules/
+npm-debug.log
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Test & scratch scripts
+test-gateway-inspect.php
+test-stripe-api.php
+test-payment-process.php
