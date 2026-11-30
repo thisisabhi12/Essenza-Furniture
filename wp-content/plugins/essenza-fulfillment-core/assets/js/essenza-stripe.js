@@ -138,9 +138,8 @@
                 setTimeout(initStripeElements, 120);
                 return;
             }
-            // If Stripe.js failed to load from CDN (e.g. adblocker/offline), fall back to direct inputs
-            console.warn('Stripe.js CDN could not be loaded; falling back to luxury simulator inputs.');
-            renderDirectCardInputs(mountContainer);
+            // Do NOT fall back to raw card inputs when Stripe.js fails to load
+            showStripeMountError('Unable to load secure Stripe payment form. Please disable any script/ad blockers and refresh the page.');
             return;
         }
 
@@ -226,17 +225,24 @@
                 mountContainer.style.boxShadow = 'none';
             });
 
-            // Fallback timer: if Stripe Elements iframe failed to render within 2s, inject direct simulator
+            // If Stripe Elements iframe failed to render within 3s, surface an error instead of injecting raw card inputs
             setTimeout(function() {
                 if (!mountContainer.querySelector('.StripeElement') && !mountContainer.querySelector('iframe')) {
-                    console.warn('Stripe Elements did not mount in time; activating interactive simulator.');
-                    renderDirectCardInputs(mountContainer);
+                    showStripeMountError('Secure card input failed to initialize. Please refresh the page and try again.');
                 }
-            }, 2000);
+            }, 3000);
 
         } catch (e) {
             console.warn('Essenza Stripe Elements mount error:', e.message);
-            renderDirectCardInputs(mountContainer);
+            showStripeMountError('Secure card input could not be initialized. Please refresh the page and try again.');
+        }
+    }
+
+    function showStripeMountError(message) {
+        const errorDisplay = document.getElementById('essenza-card-errors');
+        if (errorDisplay) {
+            errorDisplay.textContent = message;
+            errorDisplay.style.display = 'block';
         }
     }
 
@@ -284,12 +290,17 @@
             return true;
         }
 
-        // Direct simulator / mock submission
-        if (isMockEnvironment() || !stripe || !cardElement) {
+        // Direct simulator / mock submission (strictly mock environment only)
+        if (isMockEnvironment()) {
             const rawCardNum = ($('#essenza_card_number').val() || '').replace(/\s+/g, '');
             const last4 = rawCardNum.slice(-4) || '4242';
             $('#essenza_stripe_payment_method_id').val('pm_mock_card_' + last4);
             return true;
+        }
+
+        if (!stripe || !cardElement) {
+            showStripeMountError('Secure Stripe card input is not ready. Please refresh the page and try again.');
+            return false;
         }
 
         if (isProcessing) {

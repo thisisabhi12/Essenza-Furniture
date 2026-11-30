@@ -385,17 +385,23 @@ class WC_Gateway_Essenza_Stripe extends WC_Payment_Gateway {
 
         $payment_method_id = isset( $_POST['essenza_stripe_payment_method_id'] ) ? sanitize_text_field( wp_unslash( $_POST['essenza_stripe_payment_method_id'] ) ) : '';
 
-        // If in test mode with mock keys or unauthenticated placeholders, simulate success cleanly
-        $secret_key = $this->get_secret_key();
-        $is_mock_test = (
+        // Check secret key validity; simulated payments are strictly forbidden outside test mode
+        $secret_key   = $this->get_secret_key();
+        $is_test_mode = $this->is_test_mode();
+        $is_invalid_key = (
             empty( $secret_key ) ||
             strpos( $secret_key, 'Mock' ) !== false ||
             strpos( $secret_key, 'PASTE_' ) !== false ||
             ! preg_match( '/^sk_(test|live)_[0-9a-zA-Z]{20,}$/', $secret_key )
         );
 
-        if ( $is_mock_test ) {
-            // Local dev simulation
+        if ( ! $is_test_mode && $is_invalid_key ) {
+            wc_add_notice( __( 'Live Stripe payment gateway is not configured. Please contact support.', 'essenza-fulfillment' ), 'error' );
+            return [ 'result' => 'fail' ];
+        }
+
+        if ( $is_test_mode && $is_invalid_key ) {
+            // Local dev simulation (strictly test mode only)
             $mock_intent_id = 'pi_mock_' . wp_generate_uuid4();
             $order->payment_complete( $mock_intent_id );
             $order->add_order_note( sprintf(
@@ -539,23 +545,33 @@ class WC_Gateway_Essenza_Stripe extends WC_Payment_Gateway {
             return new WP_Error( 'missing_intent', __( 'No Stripe PaymentIntent ID found on this order.', 'essenza-fulfillment' ) );
         }
 
-        $secret_key = $this->get_secret_key();
+        if ( null !== $amount && floatval( $amount ) <= 0 ) {
+            return new WP_Error( 'invalid_refund_amount', __( 'Refund amount must be greater than zero.', 'essenza-fulfillment' ) );
+        }
+
+        $secret_key     = $this->get_secret_key();
         $is_mock_secret = (
             empty( $secret_key ) ||
             strpos( $secret_key, 'Mock' ) !== false ||
             strpos( $secret_key, 'PASTE_' ) !== false ||
             ! preg_match( '/^sk_(test|live)_[0-9a-zA-Z]{20,}$/', $secret_key )
         );
-        if ( $is_mock_secret ) {
-            // Simulated refund for dev
-            $order->add_order_note( sprintf( __( 'Simulated refund of %s AUD processed for: %s', 'essenza-fulfillment' ), wc_price( $amount ), esc_html( $reason ) ) );
+        if ( ! $this->is_test_mode() && $is_mock_secret ) {
+            return new WP_Error( 'stripe_not_configured', __( 'Live Stripe secret key is not configured for refunds.', 'essenza-fulfillment' ) );
+        }
+        if ( $this->is_test_mode() && $is_mock_secret ) {
+            // Simulated refund for dev (test mode only)
+            $mock_refund_id = 're_mock_' . wp_generate_uuid4();
+            $order->update_meta_data( '_stripe_last_refund_id', $mock_refund_id );
+            $order->add_order_note( sprintf( __( 'Simulated refund of %s AUD processed (ID: %s) for: %s', 'essenza-fulfillment' ), wc_price( $amount ), $mock_refund_id, esc_html( $reason ) ) );
+            $order->save();
             return true;
         }
 
         $endpoint  = 'https://api.stripe.com/v1/refunds';
         $post_args = [
             'payment_intent' => $intent_id,
-            'amount'         => (int) round( $amount * 100 ),
+            'amount'         => (int) round( floatval( $amount ) * 100 ),
             'reason'         => 'requested_by_customer',
             'metadata'       => [
                 'order_id'       => (string) $order_id,
@@ -570,22 +586,28 @@ class WC_Gateway_Essenza_Stripe extends WC_Payment_Gateway {
             ],
             'body'      => $this->flatten_array_for_stripe( $post_args ),
             'timeout'   => 30,
+            'sslverify' => true,
         ] );
 
         if ( is_wp_error( $response ) ) {
             return new WP_Error( 'stripe_refund_error', $response->get_error_message() );
         }
 
-        $body = json_decode( wp_remote_retrieve_body( $response ), true );
-        if ( ! empty( $body['error'] ) ) {
-            return new WP_Error( 'stripe_refund_failed', $body['error']['message'] );
+        $status_code = wp_remote_retrieve_response_code( $response );
+        $body        = json_decode( wp_remote_retrieve_body( $response ), true );
+        if ( $status_code < 200 || $status_code >= 300 || ! empty( $body['error'] ) || empty( $body['id'] ) || 'failed' === ( $body['status'] ?? '' ) ) {
+            $err_msg = $body['error']['message'] ?? sprintf( __( 'Stripe refund failed with HTTP %d.', 'essenza-fulfillment' ), $status_code );
+            return new WP_Error( 'stripe_refund_failed', $err_msg );
         }
 
+        $refund_id = sanitize_text_field( $body['id'] );
+        $order->update_meta_data( '_stripe_last_refund_id', $refund_id );
         $order->add_order_note( sprintf(
             __( 'Stripe refund of %s AUD completed successfully (Refund ID: %s).', 'essenza-fulfillment' ),
             wc_price( $amount ),
-            $body['id'] ?? ''
+            esc_html( $refund_id )
         ) );
+        $order->save();
 
         return true;
     }
@@ -614,19 +636,36 @@ class WC_Gateway_Essenza_Stripe extends WC_Payment_Gateway {
             }
         }
 
-        $type = $event['type'];
-        $obj  = $event['data']['object'] ?? [];
+        $type     = $event['type'];
+        $event_id = sanitize_text_field( $event['id'] ?? '' );
+        $obj      = $event['data']['object'] ?? [];
+
+        // Idempotency guard for webhook events
+        if ( ! empty( $event_id ) && get_transient( 'essenza_stripe_evt_' . md5( $event_id ) ) ) {
+            wp_send_json_success( [ 'received' => true, 'duplicate' => true ] );
+        }
 
         switch ( $type ) {
             case 'payment_intent.succeeded':
                 $order_id = $obj['metadata']['order_id'] ?? 0;
                 $order    = wc_get_order( $order_id );
-                if ( $order && ! $order->is_paid() ) {
-                    $order->payment_complete( $obj['id'] );
-                    $order->add_order_note( sprintf(
-                        __( 'Stripe Webhook: PaymentIntent %s confirmed succeeded. Master invoice authorized in AUD.', 'essenza-fulfillment' ),
-                        esc_html( $obj['id'] )
-                    ) );
+                if ( $order ) {
+                    $processed = (array) ( $order->get_meta( '_stripe_processed_events' ) ?: [] );
+                    if ( ! empty( $event_id ) && in_array( $event_id, $processed, true ) ) {
+                        break;
+                    }
+                    if ( ! $order->is_paid() ) {
+                        $order->payment_complete( $obj['id'] );
+                        $order->add_order_note( sprintf(
+                            __( 'Stripe Webhook: PaymentIntent %s confirmed succeeded. Master invoice authorized in AUD.', 'essenza-fulfillment' ),
+                            esc_html( $obj['id'] )
+                        ) );
+                    }
+                    if ( ! empty( $event_id ) ) {
+                        $processed[] = $event_id;
+                        $order->update_meta_data( '_stripe_processed_events', array_slice( $processed, -25 ) );
+                        $order->save();
+                    }
                 }
                 break;
 
@@ -634,13 +673,26 @@ class WC_Gateway_Essenza_Stripe extends WC_Payment_Gateway {
                 $order_id = $obj['metadata']['order_id'] ?? 0;
                 $order    = wc_get_order( $order_id );
                 if ( $order ) {
+                    $processed = (array) ( $order->get_meta( '_stripe_processed_events' ) ?: [] );
+                    if ( ! empty( $event_id ) && in_array( $event_id, $processed, true ) ) {
+                        break;
+                    }
                     $err = $obj['last_payment_error']['message'] ?? 'Unknown card error';
                     $order->add_order_note( sprintf(
                         __( 'Stripe Webhook Alert: Payment failed with error: %s', 'essenza-fulfillment' ),
                         esc_html( $err )
                     ) );
+                    if ( ! empty( $event_id ) ) {
+                        $processed[] = $event_id;
+                        $order->update_meta_data( '_stripe_processed_events', array_slice( $processed, -25 ) );
+                        $order->save();
+                    }
                 }
                 break;
+        }
+
+        if ( ! empty( $event_id ) ) {
+            set_transient( 'essenza_stripe_evt_' . md5( $event_id ), 1, DAY_IN_SECONDS );
         }
 
         wp_send_json_success( [ 'received' => true ] );
@@ -665,7 +717,12 @@ class WC_Gateway_Essenza_Stripe extends WC_Payment_Gateway {
             }
         }
 
-        if ( empty( $timestamp ) || empty( $signatures ) ) {
+        if ( empty( $timestamp ) || ! ctype_digit( (string) $timestamp ) || empty( $signatures ) ) {
+            return false;
+        }
+
+        // Enforce 5-minute tolerance window to prevent replay attacks
+        if ( abs( time() - (int) $timestamp ) > 300 ) {
             return false;
         }
 

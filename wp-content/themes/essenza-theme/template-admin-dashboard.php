@@ -1786,8 +1786,9 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
          ========================================================================= -->
     <script>
     (function() {
-        const AJAX_URL = '<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>';
-        const NONCE    = '<?php echo esc_js( $nonce ); ?>';
+        const AJAX_URL      = '<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>';
+        const NONCE         = '<?php echo esc_js( $nonce ); ?>';
+        const INVOICE_NONCE = '<?php echo esc_js( wp_create_nonce( 'essenza_tax_invoice' ) ); ?>';
 
         // Elements
         const modalBackdrop    = document.getElementById('product-modal');
@@ -2639,7 +2640,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
 
             // Master invoice link
             fulfillmentInvoiceWrap.innerHTML = `
-                <a href="<?php echo esc_url( home_url( '/' ) ); ?>?essenza_action=tax_invoice&order_id=${order.id}" target="_blank" class="btn-link-store" style="font-size:12px;display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border:1px solid var(--border);border-radius:4px;">
+                <a href="<?php echo esc_url( home_url( '/' ) ); ?>?essenza_action=tax_invoice&order_id=${order.id}&_wpnonce=${INVOICE_NONCE}" target="_blank" class="btn-link-store" style="font-size:12px;display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border:1px solid var(--border);border-radius:4px;">
                     <span>Master Tax Invoice (ABN) ↗</span>
                 </a>
             `;

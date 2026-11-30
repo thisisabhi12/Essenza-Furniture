@@ -118,16 +118,6 @@ get_header(); ?>
                 ],
             ] );
 
-            if ( ! $living_query->have_posts() ) {
-                $living_query = new WP_Query( [
-                    'post_type'      => 'product',
-                    'posts_per_page' => 4,
-                    'post_status'    => 'publish',
-                    'orderby'        => 'date',
-                    'order'          => 'DESC',
-                ] );
-            }
-
             if ( $living_query->have_posts() ) :
                 echo '<ul class="essenza-product-grid products">';
                 while ( $living_query->have_posts() ) :
@@ -181,16 +171,6 @@ get_header(); ?>
                 ],
             ] );
 
-            if ( ! $dining_query->have_posts() ) {
-                $dining_query = new WP_Query( [
-                    'post_type'      => 'product',
-                    'posts_per_page' => 4,
-                    'post_status'    => 'publish',
-                    'orderby'        => 'ID',
-                    'order'          => 'ASC',
-                ] );
-            }
-
             if ( $dining_query->have_posts() ) :
                 echo '<ul class="essenza-product-grid products">';
                 while ( $dining_query->have_posts() ) :
@@ -243,15 +223,6 @@ get_header(); ?>
                     ],
                 ],
             ] );
-
-            if ( ! $bedroom_query->have_posts() ) {
-                $bedroom_query = new WP_Query( [
-                    'post_type'      => 'product',
-                    'posts_per_page' => 4,
-                    'post_status'    => 'publish',
-                    'orderby'        => 'rand',
-                ] );
-            }
 
             if ( $bedroom_query->have_posts() ) :
                 echo '<ul class="essenza-product-grid products">';

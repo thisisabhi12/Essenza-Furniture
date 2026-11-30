@@ -61,16 +61,79 @@
                     <span>Bag</span>
                     <span class="essenza-cart-count"><?php echo WC()->cart ? esc_html(WC()->cart->get_cart_contents_count()) : '0'; ?></span>
                 </button>
+
+                <!-- Mobile Navigation Toggle -->
+                <button type="button" class="essenza-action-btn essenza-mobile-menu-btn" id="essenza-mobile-menu-toggle" aria-label="<?php esc_attr_e('Open Menu', 'essenza-theme'); ?>" aria-expanded="false" aria-controls="essenza-mobile-drawer">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="3" y1="6" x2="21" y2="6"></line>
+                        <line x1="3" y1="12" x2="21" y2="12"></line>
+                        <line x1="3" y1="18" x2="21" y2="18"></line>
+                    </svg>
+                </button>
             </div>
 
         </div>
     </header>
 
+    <!-- Off-Canvas Mobile Navigation Drawer -->
+    <div class="essenza-mobile-drawer" id="essenza-mobile-drawer" role="dialog" aria-modal="true" aria-label="<?php esc_attr_e('Mobile Navigation', 'essenza-theme'); ?>">
+        <div class="essenza-drawer-header">
+            <h3>Menu</h3>
+            <button type="button" class="essenza-drawer-close" id="essenza-mobile-drawer-close" aria-label="<?php esc_attr_e('Close Menu', 'essenza-theme'); ?>">&times;</button>
+        </div>
+        <nav class="essenza-mobile-nav" aria-label="<?php esc_attr_e('Mobile Primary Menu', 'essenza-theme'); ?>">
+            <a href="<?php echo esc_url(wc_get_page_permalink('shop')); ?>">All Furniture</a>
+            <a href="<?php echo esc_url(home_url('/#living')); ?>">Living</a>
+            <a href="<?php echo esc_url(home_url('/#dining')); ?>">Dining</a>
+            <a href="<?php echo esc_url(home_url('/#bespoke')); ?>">Bespoke Orders</a>
+            <a href="<?php echo esc_url(home_url('/#sourcing')); ?>">Sourcing Model</a>
+            <a href="<?php echo esc_url(wc_get_page_permalink('myaccount')); ?>">My Account</a>
+        </nav>
+    </div>
+    <script>
+    (function() {
+        var toggle = document.getElementById('essenza-mobile-menu-toggle');
+        var drawer = document.getElementById('essenza-mobile-drawer');
+        var closeBtn = document.getElementById('essenza-mobile-drawer-close');
+        var backdrop = document.getElementById('essenza-drawer-backdrop');
+        if (!toggle || !drawer) return;
+
+        function openMobileMenu() {
+            drawer.classList.add('open');
+            if (backdrop) backdrop.classList.add('open');
+            toggle.setAttribute('aria-expanded', 'true');
+        }
+        function closeMobileMenu() {
+            drawer.classList.remove('open');
+            if (backdrop) backdrop.classList.remove('open');
+            toggle.setAttribute('aria-expanded', 'false');
+        }
+
+        toggle.addEventListener('click', function() {
+            if (drawer.classList.contains('open')) {
+                closeMobileMenu();
+            } else {
+                openMobileMenu();
+            }
+        });
+        if (closeBtn) closeBtn.addEventListener('click', closeMobileMenu);
+        if (backdrop) backdrop.addEventListener('click', closeMobileMenu);
+        drawer.querySelectorAll('a').forEach(function(link) {
+            link.addEventListener('click', closeMobileMenu);
+        });
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape' && drawer.classList.contains('open')) {
+                closeMobileMenu();
+            }
+        });
+    })();
+    </script>
+
     <!-- Off-Canvas Cart Backdrop -->
     <div class="essenza-drawer-backdrop" id="essenza-drawer-backdrop"></div>
 
     <!-- Off-Canvas Cart Drawer -->
-    <div class="essenza-cart-drawer" id="essenza-cart-drawer" role="dialog" aria-modal="true" aria-label="<?php esc_attr_e('Shopping Bag', 'essenza-theme'); ?>">
+    <div class="essenza-cart-drawer" id="essenza-cart-drawer" role="dialog" aria-modal="true" tabindex="-1" aria-label="<?php esc_attr_e('Shopping Bag', 'essenza-theme'); ?>">
         <div class="essenza-drawer-header">
             <h3>Shopping Bag</h3>
             <button type="button" class="essenza-drawer-close" id="essenza-drawer-close" aria-label="<?php esc_attr_e('Close Bag', 'essenza-theme'); ?>">&times;</button>

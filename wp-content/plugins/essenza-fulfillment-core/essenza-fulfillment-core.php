@@ -1016,20 +1016,22 @@ class Essenza_Fulfillment_Core {
      */
     public static function handle_tax_invoice_download() {
         if ( isset( $_GET['essenza_action'] ) && $_GET['essenza_action'] === 'tax_invoice' && isset( $_GET['order_id'] ) ) {
-            $nonce = $_GET['_wpnonce'] ?? '';
-            if ( ! wp_verify_nonce( $nonce, 'essenza_tax_invoice' ) && ! current_user_can( 'manage_woocommerce' ) ) {
+            $nonce = sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ?? '' ) );
+            if ( ! wp_verify_nonce( $nonce, 'essenza_tax_invoice' ) ) {
                 wp_die( 'Security verification failed or link has expired.' );
             }
 
-            $order_id = intval( $_GET['order_id'] );
+            $order_id = absint( $_GET['order_id'] );
             $order    = wc_get_order( $order_id );
 
             if ( ! $order ) {
                 wp_die( 'Order not found.' );
             }
 
-            // Security check: Only customer or admin can view
-            if ( ! current_user_can( 'manage_woocommerce' ) && get_current_user_id() !== $order->get_customer_id() ) {
+            // Security check: Only authorized store managers/admins or the owning customer can view
+            $is_manager = current_user_can( 'manage_woocommerce' ) || current_user_can( 'administrator' );
+            $is_owner   = is_user_logged_in() && get_current_user_id() === (int) $order->get_customer_id();
+            if ( ! $is_manager && ! $is_owner ) {
                 wp_die( 'Access denied. You do not have permission to view this invoice.' );
             }
 
