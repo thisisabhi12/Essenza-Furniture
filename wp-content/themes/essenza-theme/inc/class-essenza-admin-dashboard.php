@@ -865,27 +865,9 @@ class Essenza_Admin_Dashboard
         ];
         $order->update_meta_data('_essenza_shipments', $shipments);
 
-        // Automatically sync master order status based on line-item progress
-        $total_items      = count($order->get_items());
-        $dispatched_count = 0;
-        $delivered_count  = 0;
-        foreach ($order->get_items() as $itm_id => $itm) {
-            $st = $shipments[$itm_id]['status'] ?? ($itm->get_meta('_fulfillment_status') ?: 'in_stock');
-            if (in_array($st, ['in_transit', 'ready_for_white_glove', 'delivered'], true)) {
-                $dispatched_count++;
-            }
-            if ('delivered' === $st) {
-                $delivered_count++;
-            }
-        }
-        if ($delivered_count === $total_items && $total_items > 0) {
-            if ($order->get_status() !== 'completed') {
-                $order->set_status('completed', __('Automated: All items delivered via Ops Portal.', 'essenza-fulfillment'));
-            }
-        } elseif ($dispatched_count > 0 && $dispatched_count < $total_items) {
-            if ($order->get_status() !== 'partially-shipped') {
-                $order->set_status('partially-shipped', __('Automated: Partial items dispatched via Ops Portal.', 'essenza-fulfillment'));
-            }
+        // Automatically sync master order status using the shared Essenza_Fulfillment_Core rule
+        if ( class_exists( 'Essenza_Fulfillment_Core' ) ) {
+            Essenza_Fulfillment_Core::sync_master_order_status( $order, $shipments );
         }
 
         $email_notice = '';

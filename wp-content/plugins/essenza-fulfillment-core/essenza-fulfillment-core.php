@@ -561,33 +561,33 @@ class Essenza_Fulfillment_Core {
             return;
         }
 
-        $shipments = $order->get_meta( '_essenza_shipments' ) ?: [];
-        $total_items = count( $_POST['essenza_status'] );
-        $dispatched_count = 0;
+        $shipments        = $order->get_meta( '_essenza_shipments' ) ?: [];
+        $allowed_statuses = array_keys( self::get_item_statuses() );
 
-        foreach ( $_POST['essenza_status'] as $item_id => $status ) {
-            $carrier  = sanitize_text_field( $_POST['essenza_carrier'][ $item_id ] ?? '' );
-            $tracking = sanitize_text_field( $_POST['essenza_tracking'][ $item_id ] ?? '' );
+        foreach ( $_POST['essenza_status'] as $item_id => $raw_status ) {
+            $item_id     = absint( $item_id );
+            $status      = sanitize_text_field( wp_unslash( $raw_status ) );
+            if ( ! in_array( $status, $allowed_statuses, true ) ) {
+                continue;
+            }
+            $carrier     = sanitize_text_field( wp_unslash( $_POST['essenza_carrier'][ $item_id ] ?? '' ) );
+            $tracking    = sanitize_text_field( wp_unslash( $_POST['essenza_tracking'][ $item_id ] ?? '' ) );
             $prev_status = $shipments[ $item_id ]['status'] ?? '';
 
             $shipments[ $item_id ] = [
                 'carrier'  => $carrier,
                 'tracking' => $tracking,
-                'status'   => sanitize_text_field( $status ),
+                'status'   => $status,
                 'updated'  => current_time( 'mysql' ),
             ];
 
             // Update item meta directly as well
             $order_item = $order->get_item( $item_id );
             if ( $order_item ) {
-                $order_item->update_meta_data( '_fulfillment_status', sanitize_text_field( $status ) );
+                $order_item->update_meta_data( '_fulfillment_status', $status );
                 $order_item->update_meta_data( '_carrier_name', $carrier );
                 $order_item->update_meta_data( '_tracking_number', $tracking );
                 $order_item->save();
-            }
-
-            if ( in_array( $status, [ 'ready_for_white_glove', 'in_transit', 'delivered' ], true ) ) {
-                $dispatched_count++;
             }
 
             // Check if email dispatch requested
@@ -597,19 +597,47 @@ class Essenza_Fulfillment_Core {
         }
 
         $order->update_meta_data( '_essenza_shipments', $shipments );
+        self::sync_master_order_status( $order, $shipments );
+        $order->save();
+    }
 
-        // Automatically update master order status based on partial progress
-        if ( $dispatched_count > 0 && $dispatched_count < $total_items ) {
-            if ( $order->get_status() !== 'partially-shipped' ) {
-                $order->set_status( 'partially-shipped', __( 'Automated: Some items dispatched. Order marked Partially Shipped.', 'essenza-fulfillment' ) );
+    /**
+     * Synchronize master WooCommerce order status using consistent rules:
+     * - 'completed' only when every line item is 'delivered'
+     * - 'partially-shipped' when at least one item is dispatched/in-transit/delivered
+     */
+    public static function sync_master_order_status( $order, $shipments = null ) {
+        if ( ! $order ) {
+            return;
+        }
+        if ( null === $shipments ) {
+            $shipments = $order->get_meta( '_essenza_shipments' ) ?: [];
+        }
+
+        $items            = $order->get_items();
+        $total_items      = count( $items );
+        $dispatched_count = 0;
+        $delivered_count  = 0;
+
+        foreach ( $items as $itm_id => $itm ) {
+            $st = $shipments[ $itm_id ]['status'] ?? ( $itm->get_meta( '_fulfillment_status' ) ?: 'in_stock' );
+            if ( in_array( $st, [ 'in_transit', 'ready_for_white_glove', 'delivered' ], true ) ) {
+                $dispatched_count++;
             }
-        } elseif ( $dispatched_count === $total_items && $total_items > 0 ) {
-            if ( $order->get_status() !== 'completed' ) {
-                $order->set_status( 'completed', __( 'Automated: All items marked dispatched/delivered.', 'essenza-fulfillment' ) );
+            if ( 'delivered' === $st ) {
+                $delivered_count++;
             }
         }
 
-        $order->save();
+        if ( $delivered_count === $total_items && $total_items > 0 ) {
+            if ( $order->get_status() !== 'completed' ) {
+                $order->set_status( 'completed', __( 'Automated: All items marked delivered.', 'essenza-fulfillment' ) );
+            }
+        } elseif ( $dispatched_count > 0 ) {
+            if ( $order->get_status() !== 'partially-shipped' ) {
+                $order->set_status( 'partially-shipped', __( 'Automated: Items dispatched. Order marked Partially Shipped.', 'essenza-fulfillment' ) );
+            }
+        }
     }
 
     /**

@@ -32,18 +32,25 @@ $categories = get_terms( [
     'hide_empty' => false,
 ] );
 
-// Fetch all products for initial render
+// Paginated product catalog query (bounded batch to keep memory and load time predictable)
+$per_page     = 20;
+$current_page = max( 1, absint( $_GET['catalog_page'] ?? 1 ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+
 $products_query = new WP_Query( [
     'post_type'      => 'product',
-    'posts_per_page' => -1,
+    'posts_per_page' => $per_page,
+    'paged'          => $current_page,
     'post_status'    => [ 'publish', 'draft' ],
     'orderby'        => 'ID',
     'order'          => 'DESC',
 ] );
 
-$total_products   = $products_query->found_posts;
-$published_count  = 0;
-$draft_count      = 0;
+$counts          = wp_count_posts( 'product' );
+$published_count = isset( $counts->publish ) ? (int) $counts->publish : 0;
+$draft_count     = isset( $counts->draft ) ? (int) $counts->draft : 0;
+$total_products  = $published_count + $draft_count;
+$total_pages     = max( 1, (int) $products_query->max_num_pages );
+
 $in_stock_count   = 0;
 $out_stock_count  = 0;
 $total_valuation  = 0;
@@ -61,18 +68,11 @@ while ( $products_query->have_posts() ) {
     $products_query->the_post();
     $pid      = get_the_ID();
     $p_obj    = wc_get_product( $pid );
-    $status   = get_post_status( $pid );
     $origin_raw = get_post_meta( $pid, '_essenza_origin_source', true ) ?: get_post_meta( $pid, '_essenza_origin_type', true );
     $origin   = $origin_raw ?: 'warehouse';
     $norm_origin = class_exists( 'Essenza_Fulfillment_Core' ) ? Essenza_Fulfillment_Core::normalize_origin( $origin ) : $origin;
     $price    = floatval( $p_obj ? $p_obj->get_price() : 0 );
     $stock_st = $p_obj ? $p_obj->get_stock_status() : 'instock';
-
-    if ( 'publish' === $status ) {
-        $published_count++;
-    } else {
-        $draft_count++;
-    }
 
     if ( 'instock' === $stock_st ) {
         $in_stock_count++;
@@ -1407,6 +1407,29 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
                         <?php endif; ?>
                     </tbody>
                 </table>
+                <?php if ( $total_pages > 1 ) : ?>
+                    <div class="essenza-catalog-pagination" style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-top:1px solid var(--border);font-size:13px;color:var(--text-muted);">
+                        <span>
+                            <?php
+                            printf(
+                                /* translators: 1: current page, 2: total pages, 3: total products */
+                                esc_html__( 'Page %1$d of %2$d (%3$d total products)', 'essenza-theme' ),
+                                (int) $current_page,
+                                (int) $total_pages,
+                                (int) $total_products
+                            );
+                            ?>
+                        </span>
+                        <div style="display:flex;gap:8px;">
+                            <?php if ( $current_page > 1 ) : ?>
+                                <a href="<?php echo esc_url( add_query_arg( 'catalog_page', $current_page - 1 ) ); ?>" class="btn-link-store" style="padding:6px 12px;border:1px solid var(--border);border-radius:4px;">&larr; Previous</a>
+                            <?php endif; ?>
+                            <?php if ( $current_page < $total_pages ) : ?>
+                                <a href="<?php echo esc_url( add_query_arg( 'catalog_page', $current_page + 1 ) ); ?>" class="btn-link-store" style="padding:6px 12px;border:1px solid var(--border);border-radius:4px;">Next &rarr;</a>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                <?php endif; ?>
             </div>
             </div> <!-- /#view-catalog-container -->
 
