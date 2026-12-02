@@ -2707,10 +2707,19 @@ $logout_nonce = wp_create_nonce('essenza_admin_logout');
             if (tabCatalog) tabCatalog.addEventListener('click', () => switchView('catalog'));
             if (tabOrders) tabOrders.addEventListener('click', () => switchView('orders'));
 
-            function loadOrders() {
+            function loadOrders(isManualRefresh = false) {
                 const tbody = document.getElementById('orders-rows-body');
                 if (tbody && cachedOrders.length === 0) {
                     tbody.innerHTML = `<tr><td colspan="7" class="table-empty">Loading orders from database...</td></tr>`;
+                } else if (tbody && isManualRefresh) {
+                    tbody.style.opacity = '0.55';
+                }
+
+                let origRefreshHtml = '';
+                if (isManualRefresh && btnRefreshOrders) {
+                    btnRefreshOrders.disabled = true;
+                    origRefreshHtml = btnRefreshOrders.innerHTML;
+                    btnRefreshOrders.innerHTML = '<span>↻ Refreshing...</span>';
                 }
 
                 const formData = new FormData();
@@ -2723,6 +2732,11 @@ $logout_nonce = wp_create_nonce('essenza_admin_logout');
                     })
                     .then(r => r.json())
                     .then(res => {
+                        if (tbody) tbody.style.opacity = '';
+                        if (isManualRefresh && btnRefreshOrders) {
+                            btnRefreshOrders.disabled = false;
+                            btnRefreshOrders.innerHTML = origRefreshHtml;
+                        }
                         if (!res.success) {
                             showToast(res.data?.message || 'Failed to load orders.', 'error');
                             return;
@@ -2738,14 +2752,22 @@ $logout_nonce = wp_create_nonce('essenza_admin_logout');
                         const elPartial = document.getElementById('order-metric-partial');
                         const elImport = document.getElementById('order-metric-import');
                         const elDelivered = document.getElementById('order-metric-delivered');
-                        if (elTotal) elTotal.textContent = m.total || cachedOrders.length;
+                        if (elTotal) elTotal.textContent = m.total ?? cachedOrders.length;
                         if (elPartial) elPartial.textContent = m.partial_dispatch || 0;
                         if (elImport) elImport.textContent = m.awaiting_import || 0;
                         if (elDelivered) elDelivered.textContent = m.delivered || 0;
 
                         renderOrdersTable();
+                        if (isManualRefresh) {
+                            showToast(`Orders refreshed (${cachedOrders.length} orders).`);
+                        }
                     })
                     .catch(err => {
+                        if (tbody) tbody.style.opacity = '';
+                        if (isManualRefresh && btnRefreshOrders) {
+                            btnRefreshOrders.disabled = false;
+                            btnRefreshOrders.innerHTML = origRefreshHtml;
+                        }
                         console.error(err);
                         showToast('Network error while loading orders.', 'error');
                     });
@@ -2810,7 +2832,7 @@ $logout_nonce = wp_create_nonce('essenza_admin_logout');
 
             if (filterOrderSearch) filterOrderSearch.addEventListener('input', renderOrdersTable);
             if (filterOrderStatus) filterOrderStatus.addEventListener('change', renderOrdersTable);
-            if (btnRefreshOrders) btnRefreshOrders.addEventListener('click', loadOrders);
+            if (btnRefreshOrders) btnRefreshOrders.addEventListener('click', () => loadOrders(true));
 
             let activeFulfillmentOrderId = 0;
 
