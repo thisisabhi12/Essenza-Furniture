@@ -74,6 +74,82 @@ class Essenza_Fulfillment_Core {
 
         // 12. Register Production-Ready Essenza Stripe Gateway
         add_filter( 'woocommerce_payment_gateways', [ __CLASS__, 'register_stripe_gateway' ] );
+
+        // 13. SMTP Mail Compatibility & Non-Fatal Failure Resilience
+        add_action( 'phpmailer_init', [ __CLASS__, 'configure_smtp_mailer' ] );
+        add_filter( 'wp_mail_from', [ __CLASS__, 'filter_mail_from' ] );
+        add_filter( 'wp_mail_from_name', [ __CLASS__, 'filter_mail_from_name' ] );
+        add_action( 'wp_mail_failed', [ __CLASS__, 'log_mail_failure' ] );
+    }
+
+    /**
+     * Configure PHPMailer for SMTP when ESSENZA_SMTP_HOST is defined
+     */
+    public static function configure_smtp_mailer( $phpmailer ) {
+        if ( defined( 'ESSENZA_SMTP_FROM' ) && is_email( ESSENZA_SMTP_FROM ) ) {
+            $from_name = defined( 'ESSENZA_SMTP_FROM_NAME' ) && ESSENZA_SMTP_FROM_NAME ? ESSENZA_SMTP_FROM_NAME : 'Essenza Furniture';
+            $phpmailer->setFrom( ESSENZA_SMTP_FROM, $from_name, false );
+        }
+
+        if ( ! defined( 'ESSENZA_SMTP_HOST' ) || '' === ESSENZA_SMTP_HOST ) {
+            return;
+        }
+
+        $phpmailer->isSMTP();
+        $phpmailer->Host     = ESSENZA_SMTP_HOST;
+        $phpmailer->Port     = defined( 'ESSENZA_SMTP_PORT' ) ? (int) ESSENZA_SMTP_PORT : 587;
+        $phpmailer->Timeout  = 10;
+
+        $user = defined( 'ESSENZA_SMTP_USER' ) ? ESSENZA_SMTP_USER : '';
+        $pass = defined( 'ESSENZA_SMTP_PASS' ) ? ESSENZA_SMTP_PASS : '';
+        if ( '' !== $user && '' !== $pass ) {
+            $phpmailer->SMTPAuth = true;
+            $phpmailer->Username = $user;
+            $phpmailer->Password = $pass;
+        } else {
+            $phpmailer->SMTPAuth = false;
+        }
+
+        $secure = defined( 'ESSENZA_SMTP_SECURE' ) ? strtolower( (string) ESSENZA_SMTP_SECURE ) : '';
+        if ( in_array( $secure, [ 'tls', 'ssl' ], true ) ) {
+            $phpmailer->SMTPSecure  = $secure;
+            $phpmailer->SMTPAutoTLS = true;
+        } else {
+            $phpmailer->SMTPSecure  = '';
+            $phpmailer->SMTPAutoTLS = false;
+        }
+    }
+
+    /**
+     * Default From Address
+     */
+    public static function filter_mail_from( $email ) {
+        if ( defined( 'ESSENZA_SMTP_FROM' ) && is_email( ESSENZA_SMTP_FROM ) ) {
+            return ESSENZA_SMTP_FROM;
+        }
+        return $email;
+    }
+
+    /**
+     * Default From Name
+     */
+    public static function filter_mail_from_name( $name ) {
+        if ( defined( 'ESSENZA_SMTP_FROM_NAME' ) && '' !== ESSENZA_SMTP_FROM_NAME ) {
+            return ESSENZA_SMTP_FROM_NAME;
+        }
+        return $name;
+    }
+
+    /**
+     * Log mail delivery failures without breaking order status transitions
+     */
+    public static function log_mail_failure( $wp_error ) {
+        if ( is_wp_error( $wp_error ) && function_exists( 'wc_get_logger' ) ) {
+            wc_get_logger()->warning(
+                'Mail delivery failed: ' . $wp_error->get_error_message(),
+                [ 'source' => 'essenza-mail' ]
+            );
+        }
     }
 
     /**
