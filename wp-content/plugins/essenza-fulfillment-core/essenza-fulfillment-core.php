@@ -637,6 +637,8 @@ class Essenza_Fulfillment_Core {
             if ( $order->get_status() !== 'partially-shipped' ) {
                 $order->set_status( 'partially-shipped', __( 'Automated: Items dispatched. Order marked Partially Shipped.', 'essenza-fulfillment' ) );
             }
+        } elseif ( 'partially-shipped' === $order->get_status() ) {
+            $order->set_status( 'processing', __( 'Automated: No items currently dispatched. Order reverted to Processing.', 'essenza-fulfillment' ) );
         }
     }
 

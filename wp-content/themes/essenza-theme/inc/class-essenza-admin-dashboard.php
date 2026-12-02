@@ -47,6 +47,7 @@ class Essenza_Admin_Dashboard
         // AJAX Split-Fulfillment Order Endpoints
         add_action('wp_ajax_essenza_admin_get_orders', [__CLASS__, 'ajax_get_orders']);
         add_action('wp_ajax_essenza_admin_update_order_item_fulfillment', [__CLASS__, 'ajax_update_order_item_fulfillment']);
+        add_action('wp_ajax_essenza_admin_update_order_status', [__CLASS__, 'ajax_update_order_status']);
     }
 
     /**
@@ -882,6 +883,48 @@ class Essenza_Admin_Dashboard
 
         wp_send_json_success([
             'message' => __('Line-item fulfillment updated successfully.', 'essenza-theme') . $email_notice,
+            'order'   => self::get_order_row_payload($order),
+        ]);
+    }
+
+    /**
+     * AJAX: Update Master WooCommerce Order Status directly
+     */
+    public static function ajax_update_order_status()
+    {
+        check_ajax_referer('essenza_admin_nonce', 'nonce');
+
+        if (! self::is_admin_authorized()) {
+            wp_send_json_error(['message' => __('Unauthorized access.', 'essenza-theme')], 403);
+        }
+
+        $order_id   = isset($_POST['order_id']) ? absint($_POST['order_id']) : 0;
+        $new_status = isset($_POST['status']) ? sanitize_key(wp_unslash($_POST['status'])) : '';
+        $new_status = preg_replace('/^wc-/', '', $new_status);
+
+        $order = wc_get_order($order_id);
+        if (! $order) {
+            wp_send_json_error(['message' => __('Order not found.', 'essenza-theme')], 404);
+        }
+
+        if (! current_user_can('manage_woocommerce') && ! current_user_can('edit_shop_order', $order_id)) {
+            wp_send_json_error(['message' => __('Unauthorized: You cannot edit this order.', 'essenza-theme')], 403);
+        }
+
+        $valid_statuses = [];
+        foreach (array_keys(wc_get_order_statuses()) as $slug) {
+            $valid_statuses[] = preg_replace('/^wc-/', '', $slug);
+        }
+
+        if (empty($new_status) || ! in_array($new_status, $valid_statuses, true)) {
+            wp_send_json_error(['message' => __('Invalid master order status.', 'essenza-theme')], 400);
+        }
+
+        $order->set_status($new_status, __('Master order status updated via Operations Portal.', 'essenza-theme'));
+        $order->save();
+
+        wp_send_json_success([
+            'message' => sprintf(__('Master status updated to %s.', 'essenza-theme'), wc_get_order_status_name($new_status)),
             'order'   => self::get_order_row_payload($order),
         ]);
     }

@@ -1,4 +1,5 @@
 <?php
+
 /**
  * Template Name: Essenza Operations Portal
  * Description: Dedicated private management portal for Essenza Furniture catalog, multi-origin split fulfillment, and inventory.
@@ -6,57 +7,57 @@
  * @package Essenza_Theme
  */
 
-if ( ! defined( 'ABSPATH' ) ) {
+if (! defined('ABSPATH')) {
     exit;
 }
 
 // Enforce logged-in state and administrator privileges
-if ( ! is_user_logged_in() ) {
-    wp_safe_redirect( wp_login_url( home_url( '/ops-portal/' ) ) );
+if (! is_user_logged_in()) {
+    wp_safe_redirect(wp_login_url(home_url('/ops-portal/')));
     exit;
 }
 
-if ( ! current_user_can( 'manage_woocommerce' ) && ! current_user_can( 'administrator' ) ) {
-    wp_die( 
-        esc_html__( 'Access restricted. You do not have sufficient permissions to view the Essenza Operations Portal.', 'essenza' ), 
-        esc_html__( 'Authorization Required', 'essenza' ), 
-        array( 'response' => 403 ) 
+if (! current_user_can('manage_woocommerce') && ! current_user_can('administrator')) {
+    wp_die(
+        esc_html__('Access restricted. You do not have sufficient permissions to view the Essenza Operations Portal.', 'essenza'),
+        esc_html__('Authorization Required', 'essenza'),
+        array('response' => 403)
     );
 }
 
 $is_authorized = true;
 
 // Fetch categories for filter and editor
-$categories = get_terms( [
+$categories = get_terms([
     'taxonomy'   => 'product_cat',
     'hide_empty' => false,
-] );
+]);
 
 // Paginated product catalog query (bounded batch to keep memory and load time predictable)
 $per_page     = 20;
-$current_page = max( 1, absint( $_GET['catalog_page'] ?? 1 ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+$current_page = max(1, absint($_GET['catalog_page'] ?? 1)); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 
-$products_query = new WP_Query( [
+$products_query = new WP_Query([
     'post_type'      => 'product',
     'posts_per_page' => $per_page,
     'paged'          => $current_page,
-    'post_status'    => [ 'publish', 'draft' ],
+    'post_status'    => ['publish', 'draft'],
     'orderby'        => 'ID',
     'order'          => 'DESC',
-] );
+]);
 
-$counts          = wp_count_posts( 'product' );
-$published_count = isset( $counts->publish ) ? (int) $counts->publish : 0;
-$draft_count     = isset( $counts->draft ) ? (int) $counts->draft : 0;
+$counts          = wp_count_posts('product');
+$published_count = isset($counts->publish) ? (int) $counts->publish : 0;
+$draft_count     = isset($counts->draft) ? (int) $counts->draft : 0;
 $total_products  = $published_count + $draft_count;
-$total_pages     = max( 1, (int) $products_query->max_num_pages );
+$total_pages     = max(1, (int) $products_query->max_num_pages);
 
 $in_stock_count   = 0;
 $out_stock_count  = 0;
 $total_valuation  = 0;
 $origin_counts    = [
     'warehouse'        => 0,
-    'external_supplier'=> 0,
+    'external_supplier' => 0,
     'overseas_import'  => 0,
     'in_house'         => 0,
     'local_supplier'   => 0,
@@ -64,17 +65,17 @@ $origin_counts    = [
 
 $product_rows = [];
 
-while ( $products_query->have_posts() ) {
+while ($products_query->have_posts()) {
     $products_query->the_post();
     $pid      = get_the_ID();
-    $p_obj    = wc_get_product( $pid );
-    $origin_raw = get_post_meta( $pid, '_essenza_origin_source', true ) ?: get_post_meta( $pid, '_essenza_origin_type', true );
+    $p_obj    = wc_get_product($pid);
+    $origin_raw = get_post_meta($pid, '_essenza_origin_source', true) ?: get_post_meta($pid, '_essenza_origin_type', true);
     $origin   = $origin_raw ?: 'warehouse';
-    $norm_origin = class_exists( 'Essenza_Fulfillment_Core' ) ? Essenza_Fulfillment_Core::normalize_origin( $origin ) : $origin;
-    $price    = floatval( $p_obj ? $p_obj->get_price() : 0 );
+    $norm_origin = class_exists('Essenza_Fulfillment_Core') ? Essenza_Fulfillment_Core::normalize_origin($origin) : $origin;
+    $price    = floatval($p_obj ? $p_obj->get_price() : 0);
     $stock_st = $p_obj ? $p_obj->get_stock_status() : 'instock';
 
-    if ( 'instock' === $stock_st ) {
+    if ('instock' === $stock_st) {
         $in_stock_count++;
     } else {
         $out_stock_count++;
@@ -82,31 +83,33 @@ while ( $products_query->have_posts() ) {
 
     $total_valuation += $price;
 
-    if ( isset( $origin_counts[ $norm_origin ] ) ) {
-        $origin_counts[ $norm_origin ]++;
-    } elseif ( isset( $origin_counts[ $origin ] ) ) {
-        $origin_counts[ $origin ]++;
+    if (isset($origin_counts[$norm_origin])) {
+        $origin_counts[$norm_origin]++;
+    } elseif (isset($origin_counts[$origin])) {
+        $origin_counts[$origin]++;
     }
 
-    $product_rows[] = Essenza_Admin_Dashboard::get_product_table_payload( $pid );
+    $product_rows[] = Essenza_Admin_Dashboard::get_product_table_payload($pid);
 }
 wp_reset_postdata();
 
 $current_user = wp_get_current_user();
-$nonce        = wp_create_nonce( 'essenza_admin_nonce' );
-$logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
-?><!DOCTYPE html>
+$nonce        = wp_create_nonce('essenza_admin_nonce');
+$logout_nonce = wp_create_nonce('essenza_admin_logout');
+?>
+<!DOCTYPE html>
 <html lang="en-AU">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Operations Portal — Essenza Suite</title>
-    
+
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    
+
     <style>
         :root {
             --bg-body: #090D0B;
@@ -159,6 +162,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             text-decoration: none;
             transition: color 0.2s ease;
         }
+
         a:hover {
             color: var(--gold-light);
         }
@@ -210,6 +214,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             text-align: center;
             margin-bottom: 32px;
         }
+
         .auth-brand h1 {
             font-family: var(--font-serif);
             font-size: 32px;
@@ -218,6 +223,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             margin-bottom: 4px;
             font-weight: 600;
         }
+
         .auth-brand .sub {
             font-size: 11px;
             letter-spacing: 0.25em;
@@ -234,11 +240,13 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             align-items: center;
             gap: 10px;
         }
+
         .auth-alert.error {
             background: var(--red-bg);
             border: 1px solid rgba(239, 68, 68, 0.3);
             color: #FCA5A5;
         }
+
         .auth-alert.success {
             background: var(--green-bg);
             border: 1px solid rgba(16, 185, 129, 0.3);
@@ -248,6 +256,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
         .form-group {
             margin-bottom: 20px;
         }
+
         .form-label {
             display: block;
             font-size: 12px;
@@ -257,6 +266,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             color: var(--text-muted);
             margin-bottom: 8px;
         }
+
         .form-control {
             width: 100%;
             background: var(--bg-input);
@@ -267,6 +277,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             font-size: 14px;
             transition: all 0.2s ease;
         }
+
         .form-control:focus {
             outline: none;
             border-color: var(--border-focus);
@@ -289,6 +300,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             justify-content: center;
             gap: 8px;
         }
+
         .btn-gold:hover {
             background: linear-gradient(135deg, var(--gold-light), var(--gold));
             box-shadow: 0 6px 20px rgba(197, 168, 128, 0.35);
@@ -330,6 +342,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             align-items: center;
             gap: 16px;
         }
+
         .nav-brand .brand-logo {
             font-family: var(--font-serif);
             font-size: 26px;
@@ -337,6 +350,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             letter-spacing: 0.12em;
             color: var(--gold);
         }
+
         .nav-brand .badge-suite {
             background: rgba(197, 168, 128, 0.12);
             border: 1px solid rgba(197, 168, 128, 0.25);
@@ -366,6 +380,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             border: 1px solid var(--border);
             background: var(--bg-card);
         }
+
         .btn-link-store:hover {
             color: var(--text-main);
             border-color: var(--border-focus);
@@ -381,6 +396,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             border-radius: 30px;
             font-size: 13px;
         }
+
         .user-avatar {
             width: 26px;
             height: 26px;
@@ -401,6 +417,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             border-radius: var(--radius-sm);
             border: 1px solid transparent;
         }
+
         .btn-logout:hover {
             color: var(--red);
             background: var(--red-bg);
@@ -433,14 +450,17 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             overflow: hidden;
             transition: transform 0.2s ease, border-color 0.2s ease;
         }
+
         .metric-card:hover {
             transform: translateY(-2px);
             border-color: var(--border-focus);
         }
+
         .metric-card .icon {
             font-size: 24px;
             margin-bottom: 12px;
         }
+
         .metric-card .label {
             font-size: 12px;
             text-transform: uppercase;
@@ -448,12 +468,14 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             color: var(--text-muted);
             margin-bottom: 6px;
         }
+
         .metric-card .val {
             font-size: 28px;
             font-family: var(--font-serif);
             font-weight: 700;
             color: var(--text-main);
         }
+
         .metric-card .sub {
             font-size: 12px;
             color: var(--text-subtle);
@@ -486,6 +508,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             position: relative;
             min-width: 260px;
         }
+
         .search-box input {
             width: 100%;
             background: var(--bg-input);
@@ -495,10 +518,12 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             color: var(--text-main);
             font-size: 13px;
         }
+
         .search-box input:focus {
             outline: none;
             border-color: var(--border-focus);
         }
+
         .search-box .search-icon {
             position: absolute;
             left: 12px;
@@ -517,6 +542,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             font-size: 13px;
             cursor: pointer;
         }
+
         .filter-select:focus {
             outline: none;
             border-color: var(--border-focus);
@@ -537,6 +563,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             box-shadow: 0 4px 12px rgba(197, 168, 128, 0.2);
             white-space: nowrap;
         }
+
         .btn-add-product:hover {
             background: linear-gradient(135deg, var(--gold-light), var(--gold));
             box-shadow: 0 6px 18px rgba(197, 168, 128, 0.35);
@@ -586,6 +613,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             align-items: center;
             gap: 16px;
         }
+
         .thumb-preview {
             width: 52px;
             height: 52px;
@@ -598,17 +626,20 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             align-items: center;
             justify-content: center;
         }
+
         .thumb-preview img {
             width: 100%;
             height: 100%;
             object-fit: cover;
         }
+
         .product-info .title {
             font-weight: 600;
             font-size: 14px;
             color: var(--text-main);
             margin-bottom: 4px;
         }
+
         .product-info .meta-line {
             display: flex;
             align-items: center;
@@ -628,11 +659,13 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             border-radius: 12px;
             letter-spacing: 0.04em;
         }
+
         .badge-status-publish {
             background: var(--green-bg);
             color: var(--green);
             border: 1px solid rgba(16, 185, 129, 0.3);
         }
+
         .badge-status-draft {
             background: var(--amber-bg);
             color: var(--amber);
@@ -643,6 +676,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             background: var(--green-bg);
             color: var(--green);
         }
+
         .badge-stock-out {
             background: var(--red-bg);
             color: var(--red);
@@ -653,11 +687,13 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             color: #34D399;
             border: 1px solid rgba(16, 185, 129, 0.25);
         }
+
         .badge-origin-local {
             background: var(--blue-bg);
             color: #38BDF8;
             border: 1px solid rgba(56, 189, 248, 0.25);
         }
+
         .badge-origin-import {
             background: var(--amber-bg);
             color: #FBBF24;
@@ -671,9 +707,11 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             padding: 4px;
             transition: color 0.2s ease, transform 0.2s ease;
         }
+
         .featured-toggle.active {
             color: var(--gold);
         }
+
         .featured-toggle:hover {
             transform: scale(1.15);
         }
@@ -693,6 +731,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             font-size: 12px;
             font-weight: 500;
         }
+
         .btn-action-edit:hover {
             border-color: var(--border-focus);
             color: var(--gold);
@@ -706,6 +745,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             border-radius: var(--radius-sm);
             font-size: 12px;
         }
+
         .btn-action-delete:hover {
             background: var(--red-bg);
             color: var(--red);
@@ -736,6 +776,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             opacity: 0;
             transition: opacity 0.3s ease;
         }
+
         .modal-backdrop.open {
             display: flex;
             opacity: 1;
@@ -754,6 +795,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
             overflow: hidden;
         }
+
         .modal-backdrop.open .modal-drawer {
             transform: translateX(0);
         }
@@ -768,18 +810,21 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             flex-shrink: 0;
             z-index: 10;
         }
+
         .modal-header h2 {
             font-family: var(--font-serif);
             font-size: 24px;
             color: var(--gold);
             font-weight: 600;
         }
+
         .modal-close {
             color: var(--text-muted);
             font-size: 24px;
             line-height: 1;
             padding: 6px;
         }
+
         .modal-close:hover {
             color: var(--text-main);
         }
@@ -805,13 +850,16 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
         .modal-body::-webkit-scrollbar {
             width: 8px;
         }
+
         .modal-body::-webkit-scrollbar-track {
             background: rgba(0, 0, 0, 0.25);
         }
+
         .modal-body::-webkit-scrollbar-thumb {
             background: var(--border-focus);
             border-radius: 4px;
         }
+
         .modal-body::-webkit-scrollbar-thumb:hover {
             background: var(--gold);
         }
@@ -848,6 +896,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             gap: 8px;
             border: none;
         }
+
         .modal-footer .btn-gold:hover {
             background: linear-gradient(135deg, var(--gold-light), var(--gold));
             box-shadow: 0 6px 20px rgba(197, 168, 128, 0.5);
@@ -887,19 +936,24 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             position: relative;
             user-select: none;
         }
-        .image-upload-zone:hover, .image-upload-zone.dragover {
+
+        .image-upload-zone:hover,
+        .image-upload-zone.dragover {
             border-color: var(--gold);
             background: rgba(197, 168, 128, 0.08);
             box-shadow: 0 0 24px rgba(197, 168, 128, 0.2);
             transform: scale(1.008);
         }
+
         .image-upload-zone.has-file {
             border-color: var(--green);
             background: rgba(16, 185, 129, 0.05);
         }
+
         .image-upload-zone .dropzone-content {
             pointer-events: none;
         }
+
         .btn-browse-file {
             pointer-events: auto;
             display: inline-flex;
@@ -916,6 +970,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             cursor: pointer;
             transition: all 0.2s ease;
         }
+
         .btn-browse-file:hover {
             background: var(--gold);
             color: #0D1310;
@@ -932,10 +987,19 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             padding: 14px;
             animation: fadeInPreview 0.25s ease-out;
         }
+
         @keyframes fadeInPreview {
-            from { opacity: 0; transform: translateY(6px); }
-            to { opacity: 1; transform: translateY(0); }
+            from {
+                opacity: 0;
+                transform: translateY(6px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
         }
+
         .preview-img {
             width: 76px;
             height: 76px;
@@ -943,17 +1007,20 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             border-radius: var(--radius-sm);
             border: 1px solid var(--border);
         }
+
         .preview-meta {
             flex: 1;
             font-size: 12px;
             color: var(--text-muted);
         }
+
         .preview-meta strong {
             display: block;
             color: var(--text-main);
             margin-bottom: 4px;
             font-size: 13px;
         }
+
         .preview-badge-ok {
             display: inline-flex;
             align-items: center;
@@ -966,6 +1033,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             font-weight: 700;
             letter-spacing: 0.04em;
         }
+
         .btn-remove-img {
             color: var(--red);
             font-size: 12px;
@@ -976,6 +1044,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             cursor: pointer;
             transition: all 0.2s ease;
         }
+
         .btn-remove-img:hover {
             background: rgba(239, 68, 68, 0.25);
         }
@@ -992,6 +1061,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             border-radius: var(--radius-sm);
             padding: 12px;
         }
+
         .cat-item {
             display: flex;
             align-items: center;
@@ -1014,21 +1084,25 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             box-shadow: var(--shadow-lg);
             text-align: center;
         }
+
         .confirm-dialog .icon {
             font-size: 42px;
             margin-bottom: 16px;
         }
+
         .confirm-dialog h3 {
             font-size: 18px;
             font-family: var(--font-serif);
             color: var(--text-main);
             margin-bottom: 8px;
         }
+
         .confirm-dialog p {
             font-size: 13px;
             color: var(--text-muted);
             margin-bottom: 24px;
         }
+
         .confirm-actions {
             display: flex;
             align-items: center;
@@ -1046,6 +1120,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             gap: 10px;
             pointer-events: none;
         }
+
         .toast {
             background: var(--bg-surface);
             border: 1px solid var(--border);
@@ -1062,13 +1137,16 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             opacity: 0;
             transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
         }
+
         .toast.show {
             transform: translateX(0);
             opacity: 1;
         }
+
         .toast.success {
             border-left: 4px solid var(--green);
         }
+
         .toast.error {
             border-left: 4px solid var(--red);
         }
@@ -1078,23 +1156,29 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             .dash-nav {
                 padding: 0 16px;
             }
+
             .dash-content {
                 padding: 16px;
             }
+
             .form-grid-2 {
                 grid-template-columns: 1fr;
             }
+
             .modal-drawer {
                 max-width: 100%;
             }
+
             .toolbar {
                 flex-direction: column;
                 align-items: stretch;
             }
+
             .toolbar-filters {
                 flex-direction: column;
                 align-items: stretch;
             }
+
             .product-table th:nth-child(2),
             .product-table td:nth-child(2),
             .product-table th:nth-child(4),
@@ -1102,16 +1186,19 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
                 display: none;
             }
         }
+
         /* -------------------------------------------------------------------------
            8. MULTI-ORIGIN ORDERS VIEW & FULFILLMENT MODAL
            ------------------------------------------------------------------------- */
         .modal-drawer.modal-drawer-wide {
             max-width: 840px;
         }
+
         .orders-table th,
         .orders-table td {
             vertical-align: middle;
         }
+
         .line-item-fulfillment-card {
             background: var(--bg-card);
             border: 1px solid var(--border);
@@ -1119,9 +1206,11 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             padding: 18px 20px;
             transition: all 0.2s ease;
         }
+
         .line-item-fulfillment-card:hover {
             border-color: rgba(197, 168, 128, 0.4);
         }
+
         .item-card-header {
             display: flex;
             align-items: center;
@@ -1131,27 +1220,32 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             border-bottom: 1px solid rgba(255, 255, 255, 0.05);
             margin-bottom: 14px;
         }
+
         .item-card-header .item-title {
             font-size: 14px;
             font-weight: 600;
             color: var(--text-main);
         }
+
         .item-card-header .item-meta {
             font-size: 12px;
             color: var(--text-muted);
             margin-top: 2px;
         }
+
         .line-item-fulfillment-grid {
             display: grid;
             grid-template-columns: 1.4fr 1fr 1fr;
             gap: 12px;
             margin-bottom: 12px;
         }
+
         @media (max-width: 700px) {
             .line-item-fulfillment-grid {
                 grid-template-columns: 1fr;
             }
         }
+
         .item-card-footer {
             display: flex;
             align-items: center;
@@ -1160,6 +1254,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             padding-top: 10px;
             border-top: 1px dashed rgba(255, 255, 255, 0.05);
         }
+
         .btn-update-item {
             display: inline-flex;
             align-items: center;
@@ -1174,19 +1269,21 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             cursor: pointer;
             transition: all 0.2s ease;
         }
+
         .btn-update-item:hover {
             background: var(--gold-light);
             transform: translateY(-1px);
         }
     </style>
 </head>
+
 <body>
 
     <!-- =========================================================================
          AUTHENTICATED OPERATIONS PORTAL (ESSENZA SUITE)
          ========================================================================= -->
     <div class="dash-layout">
-        
+
         <!-- Navigation Header -->
         <header class="dash-nav">
             <div class="nav-brand">
@@ -1201,7 +1298,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
             </div>
 
             <div class="nav-actions">
-                <a href="<?php echo esc_url( home_url( '/' ) ); ?>" target="_blank" class="btn-link-store" title="Open storefront in new tab">
+                <a href="<?php echo esc_url(home_url('/')); ?>" target="_blank" class="btn-link-store" title="Open storefront in new tab">
                     <span>View Storefront</span>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
@@ -1211,11 +1308,11 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
                 </a>
 
                 <div class="user-pill">
-                    <span class="user-avatar"><?php echo esc_html( strtoupper( substr( $current_user->display_name, 0, 1 ) ) ); ?></span>
-                    <span><?php echo esc_html( $current_user->display_name ); ?> (Admin)</span>
+                    <span class="user-avatar"><?php echo esc_html(strtoupper(substr($current_user->display_name, 0, 1))); ?></span>
+                    <span><?php echo esc_html($current_user->display_name); ?> (Admin)</span>
                 </div>
 
-                <a href="<?php echo esc_url( wp_nonce_url( home_url( '/' . Essenza_Admin_Dashboard::PAGE_SLUG . '/?action=essenza_logout' ), 'essenza_admin_logout' ) ); ?>" class="btn-logout" title="End administrative session">
+                <a href="<?php echo esc_url(wp_nonce_url(home_url('/' . Essenza_Admin_Dashboard::PAGE_SLUG . '/?action=essenza_logout'), 'essenza_admin_logout')); ?>" class="btn-logout" title="End administrative session">
                     Logout
                 </a>
             </div>
@@ -1223,214 +1320,215 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
 
         <!-- Main Workspace -->
         <main class="dash-content">
-            
+
             <div id="view-catalog-container">
-            <!-- Metrics Summary Cards -->
-            <section class="metrics-grid">
-                <div class="metric-card">
-                    <div class="icon">🛋️</div>
-                    <div class="label">Total Catalog Products</div>
-                    <div class="val" id="metric-total"><?php echo esc_html( $total_products ); ?></div>
-                    <div class="sub"><?php echo esc_html( $published_count ); ?> Live &bull; <?php echo esc_html( $draft_count ); ?> Drafts</div>
-                </div>
-
-                <div class="metric-card">
-                    <div class="icon">🟢</div>
-                    <div class="label">Sydney Warehouse Stock</div>
-                    <div class="val" id="metric-warehouse"><?php echo esc_html( ( $origin_counts['warehouse'] ?? 0 ) + ( $origin_counts['in_house'] ?? 0 ) ); ?></div>
-                    <div class="sub">1–3 Business Days Fast Dispatch</div>
-                </div>
-
-                <div class="metric-card">
-                    <div class="icon">🔵</div>
-                    <div class="label">Australian Artisan Makers</div>
-                    <div class="val" id="metric-local"><?php echo esc_html( ( $origin_counts['external_supplier'] ?? 0 ) + ( $origin_counts['local_supplier'] ?? 0 ) ); ?></div>
-                    <div class="sub">Handcrafted Made-to-Order Pieces</div>
-                </div>
-
-                <div class="metric-card">
-                    <div class="icon">🚢</div>
-                    <div class="label">Custom Sea Freight Imports</div>
-                    <div class="val" id="metric-import"><?php echo esc_html( $origin_counts['overseas_import'] ?? 0 ); ?></div>
-                    <div class="sub">50–75 Days Direct Sea Freight</div>
-                </div>
-            </section>
-
-            <!-- Action & Filter Toolbar -->
-            <div class="toolbar">
-                <div class="toolbar-filters">
-                    <!-- Search -->
-                    <div class="search-box">
-                        <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <circle cx="11" cy="11" r="8"></circle>
-                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                        </svg>
-                        <input type="text" id="filter-search" placeholder="Search by product name, SKU...">
+                <!-- Metrics Summary Cards -->
+                <section class="metrics-grid">
+                    <div class="metric-card">
+                        <div class="icon">🛋️</div>
+                        <div class="label">Total Catalog Products</div>
+                        <div class="val" id="metric-total"><?php echo esc_html($total_products); ?></div>
+                        <div class="sub"><?php echo esc_html($published_count); ?> Live &bull; <?php echo esc_html($draft_count); ?> Drafts</div>
                     </div>
 
-                    <!-- Category Filter -->
-                    <select id="filter-category" class="filter-select">
-                        <option value="">All Categories</option>
-                        <?php foreach ( $categories as $cat ) : ?>
-                            <option value="<?php echo esc_attr( strtolower( $cat->name ) ); ?>"><?php echo esc_html( $cat->name ); ?> (<?php echo esc_html( $cat->count ); ?>)</option>
-                        <?php endforeach; ?>
-                    </select>
+                    <div class="metric-card">
+                        <div class="icon">🟢</div>
+                        <div class="label">Sydney Warehouse Stock</div>
+                        <div class="val" id="metric-warehouse"><?php echo esc_html(($origin_counts['warehouse'] ?? 0) + ($origin_counts['in_house'] ?? 0)); ?></div>
+                        <div class="sub">1–3 Business Days Fast Dispatch</div>
+                    </div>
 
-                    <!-- Origin Filter -->
-                    <select id="filter-origin" class="filter-select">
-                        <option value="">All Supply Origins</option>
-                        <option value="in_house">In-House Warehouse</option>
-                        <option value="local_supplier">Local Workshop</option>
-                        <option value="overseas_import">Custom Import</option>
-                    </select>
+                    <div class="metric-card">
+                        <div class="icon">🔵</div>
+                        <div class="label">Australian Artisan Makers</div>
+                        <div class="val" id="metric-local"><?php echo esc_html(($origin_counts['external_supplier'] ?? 0) + ($origin_counts['local_supplier'] ?? 0)); ?></div>
+                        <div class="sub">Handcrafted Made-to-Order Pieces</div>
+                    </div>
 
-                    <!-- Status Filter -->
-                    <select id="filter-status" class="filter-select">
-                        <option value="">All Statuses</option>
-                        <option value="publish">Published</option>
-                        <option value="draft">Drafts</option>
-                    </select>
+                    <div class="metric-card">
+                        <div class="icon">🚢</div>
+                        <div class="label">Custom Sea Freight Imports</div>
+                        <div class="val" id="metric-import"><?php echo esc_html($origin_counts['overseas_import'] ?? 0); ?></div>
+                        <div class="sub">50–75 Days Direct Sea Freight</div>
+                    </div>
+                </section>
+
+                <!-- Action & Filter Toolbar -->
+                <div class="toolbar">
+                    <div class="toolbar-filters">
+                        <!-- Search -->
+                        <div class="search-box">
+                            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="11" cy="11" r="8"></circle>
+                                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                            </svg>
+                            <input type="text" id="filter-search" placeholder="Search by product name, SKU...">
+                        </div>
+
+                        <!-- Category Filter -->
+                        <select id="filter-category" class="filter-select">
+                            <option value="">All Categories</option>
+                            <?php foreach ($categories as $cat) : ?>
+                                <option value="<?php echo esc_attr(strtolower($cat->name)); ?>"><?php echo esc_html($cat->name); ?> (<?php echo esc_html($cat->count); ?>)</option>
+                            <?php endforeach; ?>
+                        </select>
+
+                        <!-- Origin Filter -->
+                        <select id="filter-origin" class="filter-select">
+                            <option value="">All Supply Origins</option>
+                            <option value="in_house">In-House Warehouse</option>
+                            <option value="local_supplier">Local Workshop</option>
+                            <option value="overseas_import">Custom Import</option>
+                        </select>
+
+                        <!-- Status Filter -->
+                        <select id="filter-status" class="filter-select">
+                            <option value="">All Statuses</option>
+                            <option value="publish">Published</option>
+                            <option value="draft">Drafts</option>
+                        </select>
+                    </div>
+
+                    <!-- Add Product Button -->
+                    <button type="button" class="btn-add-product" id="btn-open-create">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                            <line x1="12" y1="5" x2="12" y2="19"></line>
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                        </svg>
+                        <span>New Furniture Piece</span>
+                    </button>
                 </div>
 
-                <!-- Add Product Button -->
-                <button type="button" class="btn-add-product" id="btn-open-create">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                        <line x1="12" y1="5" x2="12" y2="19"></line>
-                        <line x1="5" y1="12" x2="19" y2="12"></line>
-                    </svg>
-                    <span>New Furniture Piece</span>
-                </button>
-            </div>
+                <!-- Product Inventory Table -->
+                <div class="table-wrap">
+                    <table class="product-table" id="product-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 320px;">Product Name & SKU</th>
+                                <th>Category</th>
+                                <th>Supply Origin</th>
+                                <th>Price (AUD)</th>
+                                <th>Stock</th>
+                                <th>Visibility</th>
+                                <th style="text-align:center;">Featured</th>
+                                <th style="text-align:right;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="product-rows-body">
+                            <?php if (! empty($product_rows)) : ?>
+                                <?php foreach ($product_rows as $row) : ?>
+                                    <tr data-id="<?php echo esc_attr($row['id']); ?>"
+                                        data-title="<?php echo esc_attr(strtolower($row['title'])); ?>"
+                                        data-sku="<?php echo esc_attr(strtolower($row['sku'])); ?>"
+                                        data-category="<?php echo esc_attr(strtolower($row['categories'])); ?>"
+                                        data-origin="<?php echo esc_attr($row['origin']); ?>"
+                                        data-status="<?php echo esc_attr($row['status']); ?>">
 
-            <!-- Product Inventory Table -->
-            <div class="table-wrap">
-                <table class="product-table" id="product-table">
-                    <thead>
-                        <tr>
-                            <th style="width: 320px;">Product Name & SKU</th>
-                            <th>Category</th>
-                            <th>Supply Origin</th>
-                            <th>Price (AUD)</th>
-                            <th>Stock</th>
-                            <th>Visibility</th>
-                            <th style="text-align:center;">Featured</th>
-                            <th style="text-align:right;">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody id="product-rows-body">
-                        <?php if ( ! empty( $product_rows ) ) : ?>
-                            <?php foreach ( $product_rows as $row ) : ?>
-                                <tr data-id="<?php echo esc_attr( $row['id'] ); ?>"
-                                    data-title="<?php echo esc_attr( strtolower( $row['title'] ) ); ?>"
-                                    data-sku="<?php echo esc_attr( strtolower( $row['sku'] ) ); ?>"
-                                    data-category="<?php echo esc_attr( strtolower( $row['categories'] ) ); ?>"
-                                    data-origin="<?php echo esc_attr( $row['origin'] ); ?>"
-                                    data-status="<?php echo esc_attr( $row['status'] ); ?>">
-                                    
-                                    <!-- Title & Thumb -->
-                                    <td>
-                                        <div class="product-cell">
-                                            <div class="thumb-preview">
-                                                <?php if ( ! empty( $row['image_url'] ) ) : ?>
-                                                    <img src="<?php echo esc_url( $row['image_url'] ); ?>" alt="<?php echo esc_attr( $row['title'] ); ?>">
-                                                <?php else : ?>
-                                                    <span style="font-size:20px;">🛋️</span>
-                                                <?php endif; ?>
-                                            </div>
-                                            <div class="product-info">
-                                                <div class="title"><?php echo esc_html( $row['title'] ); ?></div>
-                                                <div class="meta-line">
-                                                    <span>SKU: <?php echo esc_html( $row['sku'] ); ?></span>
-                                                    <span>&bull;</span>
-                                                    <a href="<?php echo esc_url( $row['permalink'] ); ?>" target="_blank" style="font-size:11px;color:var(--gold);">View live ↗</a>
+                                        <!-- Title & Thumb -->
+                                        <td>
+                                            <div class="product-cell">
+                                                <div class="thumb-preview">
+                                                    <?php if (! empty($row['image_url'])) : ?>
+                                                        <img src="<?php echo esc_url($row['image_url']); ?>" alt="<?php echo esc_attr($row['title']); ?>">
+                                                    <?php else : ?>
+                                                        <span style="font-size:20px;">🛋️</span>
+                                                    <?php endif; ?>
+                                                </div>
+                                                <div class="product-info">
+                                                    <div class="title"><?php echo esc_html($row['title']); ?></div>
+                                                    <div class="meta-line">
+                                                        <span>SKU: <?php echo esc_html($row['sku']); ?></span>
+                                                        <span>&bull;</span>
+                                                        <a href="<?php echo esc_url($row['permalink']); ?>" target="_blank" style="font-size:11px;color:var(--gold);">View live ↗</a>
+                                                    </div>
                                                 </div>
                                             </div>
-                                        </div>
-                                    </td>
+                                        </td>
 
-                                    <!-- Category -->
-                                    <td>
-                                        <span style="color:var(--text-muted);font-size:13px;"><?php echo esc_html( $row['categories'] ); ?></span>
-                                    </td>
+                                        <!-- Category -->
+                                        <td>
+                                            <span style="color:var(--text-muted);font-size:13px;"><?php echo esc_html($row['categories']); ?></span>
+                                        </td>
 
-                                    <!-- Origin -->
-                                    <td>
-                                        <?php echo $row['origin_badge']; // phpcs:ignore ?>
-                                    </td>
+                                        <!-- Origin -->
+                                        <td>
+                                            <?php echo $row['origin_badge']; // phpcs:ignore 
+                                            ?>
+                                        </td>
 
-                                    <!-- Price -->
-                                    <td>
-                                        <div style="font-weight:600;font-size:14px;color:var(--text-main);">
-                                            <?php echo wp_kses_post( $row['price_html'] ); ?>
-                                        </div>
-                                    </td>
+                                        <!-- Price -->
+                                        <td>
+                                            <div style="font-weight:600;font-size:14px;color:var(--text-main);">
+                                                <?php echo wp_kses_post($row['price_html']); ?>
+                                            </div>
+                                        </td>
 
-                                    <!-- Stock -->
-                                    <td>
-                                        <span class="badge <?php echo 'instock' === $row['stock_status'] ? 'badge-stock-in' : 'badge-stock-out'; ?>">
-                                            <?php echo 'instock' === $row['stock_status'] ? '✓ In Stock' : '✕ Out of Stock'; ?>
-                                        </span>
-                                    </td>
+                                        <!-- Stock -->
+                                        <td>
+                                            <span class="badge <?php echo 'instock' === $row['stock_status'] ? 'badge-stock-in' : 'badge-stock-out'; ?>">
+                                                <?php echo 'instock' === $row['stock_status'] ? '✓ In Stock' : '✕ Out of Stock'; ?>
+                                            </span>
+                                        </td>
 
-                                    <!-- Visibility Toggle -->
-                                    <td>
-                                        <button type="button" class="badge btn-toggle-visibility <?php echo 'publish' === $row['status'] ? 'badge-status-publish' : 'badge-status-draft'; ?>" data-id="<?php echo esc_attr( $row['id'] ); ?>" title="Click to toggle publish/draft">
-                                            <?php echo 'publish' === $row['status'] ? 'Published' : 'Draft'; ?>
-                                        </button>
-                                    </td>
-
-                                    <!-- Featured Toggle -->
-                                    <td style="text-align:center;">
-                                        <button type="button" class="featured-toggle <?php echo ! empty( $row['is_featured'] ) ? 'active' : ''; ?>" data-id="<?php echo esc_attr( $row['id'] ); ?>" title="Toggle Featured on Homepage">
-                                            ★
-                                        </button>
-                                    </td>
-
-                                    <!-- Actions -->
-                                    <td style="text-align:right;">
-                                        <div class="actions-cell" style="justify-content: flex-end;">
-                                            <button type="button" class="btn-action-edit btn-edit-product" data-id="<?php echo esc_attr( $row['id'] ); ?>">
-                                                Edit
+                                        <!-- Visibility Toggle -->
+                                        <td>
+                                            <button type="button" class="badge btn-toggle-visibility <?php echo 'publish' === $row['status'] ? 'badge-status-publish' : 'badge-status-draft'; ?>" data-id="<?php echo esc_attr($row['id']); ?>" title="Click to toggle publish/draft">
+                                                <?php echo 'publish' === $row['status'] ? 'Published' : 'Draft'; ?>
                                             </button>
-                                            <button type="button" class="btn-action-delete btn-delete-product" data-id="<?php echo esc_attr( $row['id'] ); ?>" data-name="<?php echo esc_attr( $row['title'] ); ?>">
-                                                Delete
-                                            </button>
-                                        </div>
-                                    </td>
+                                        </td>
 
+                                        <!-- Featured Toggle -->
+                                        <td style="text-align:center;">
+                                            <button type="button" class="featured-toggle <?php echo ! empty($row['is_featured']) ? 'active' : ''; ?>" data-id="<?php echo esc_attr($row['id']); ?>" title="Toggle Featured on Homepage">
+                                                ★
+                                            </button>
+                                        </td>
+
+                                        <!-- Actions -->
+                                        <td style="text-align:right;">
+                                            <div class="actions-cell" style="justify-content: flex-end;">
+                                                <button type="button" class="btn-action-edit btn-edit-product" data-id="<?php echo esc_attr($row['id']); ?>">
+                                                    Edit
+                                                </button>
+                                                <button type="button" class="btn-action-delete btn-delete-product" data-id="<?php echo esc_attr($row['id']); ?>" data-name="<?php echo esc_attr($row['title']); ?>">
+                                                    Delete
+                                                </button>
+                                            </div>
+                                        </td>
+
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php else : ?>
+                                <tr>
+                                    <td colspan="8" class="table-empty">No products found in the catalog.</td>
                                 </tr>
-                            <?php endforeach; ?>
-                        <?php else : ?>
-                            <tr>
-                                <td colspan="8" class="table-empty">No products found in the catalog.</td>
-                            </tr>
-                        <?php endif; ?>
-                    </tbody>
-                </table>
-                <?php if ( $total_pages > 1 ) : ?>
-                    <div class="essenza-catalog-pagination" style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-top:1px solid var(--border);font-size:13px;color:var(--text-muted);">
-                        <span>
-                            <?php
-                            printf(
-                                /* translators: 1: current page, 2: total pages, 3: total products */
-                                esc_html__( 'Page %1$d of %2$d (%3$d total products)', 'essenza-theme' ),
-                                (int) $current_page,
-                                (int) $total_pages,
-                                (int) $total_products
-                            );
-                            ?>
-                        </span>
-                        <div style="display:flex;gap:8px;">
-                            <?php if ( $current_page > 1 ) : ?>
-                                <a href="<?php echo esc_url( add_query_arg( 'catalog_page', $current_page - 1 ) ); ?>" class="btn-link-store" style="padding:6px 12px;border:1px solid var(--border);border-radius:4px;">&larr; Previous</a>
                             <?php endif; ?>
-                            <?php if ( $current_page < $total_pages ) : ?>
-                                <a href="<?php echo esc_url( add_query_arg( 'catalog_page', $current_page + 1 ) ); ?>" class="btn-link-store" style="padding:6px 12px;border:1px solid var(--border);border-radius:4px;">Next &rarr;</a>
-                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                    <?php if ($total_pages > 1) : ?>
+                        <div class="essenza-catalog-pagination" style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-top:1px solid var(--border);font-size:13px;color:var(--text-muted);">
+                            <span>
+                                <?php
+                                printf(
+                                    /* translators: 1: current page, 2: total pages, 3: total products */
+                                    esc_html__('Page %1$d of %2$d (%3$d total products)', 'essenza-theme'),
+                                    (int) $current_page,
+                                    (int) $total_pages,
+                                    (int) $total_products
+                                );
+                                ?>
+                            </span>
+                            <div style="display:flex;gap:8px;">
+                                <?php if ($current_page > 1) : ?>
+                                    <a href="<?php echo esc_url(add_query_arg('catalog_page', $current_page - 1)); ?>" class="btn-link-store" style="padding:6px 12px;border:1px solid var(--border);border-radius:4px;">&larr; Previous</a>
+                                <?php endif; ?>
+                                <?php if ($current_page < $total_pages) : ?>
+                                    <a href="<?php echo esc_url(add_query_arg('catalog_page', $current_page + 1)); ?>" class="btn-link-store" style="padding:6px 12px;border:1px solid var(--border);border-radius:4px;">Next &rarr;</a>
+                                <?php endif; ?>
+                            </div>
                         </div>
-                    </div>
-                <?php endif; ?>
-            </div>
+                    <?php endif; ?>
+                </div>
             </div> <!-- /#view-catalog-container -->
 
             <!-- =========================================================================
@@ -1493,7 +1591,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
                     <!-- Refresh Button -->
                     <button type="button" class="btn-refresh-orders" id="btn-refresh-orders" style="display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:4px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-main);cursor:pointer;font-size:12px;font-weight:600;">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
+                            <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
                         </svg>
                         <span>Refresh Orders</span>
                     </button>
@@ -1568,10 +1666,10 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
                             <button type="button" id="btn-prompt-cat" style="font-size:12px;color:var(--gold);">+ Add New Category</button>
                         </div>
                         <div class="cat-checkboxes" id="cat-checkboxes-container">
-                            <?php foreach ( $categories as $cat ) : ?>
+                            <?php foreach ($categories as $cat) : ?>
                                 <label class="cat-item">
-                                    <input type="checkbox" name="categories[]" value="<?php echo esc_attr( $cat->term_id ); ?>">
-                                    <span><?php echo esc_html( $cat->name ); ?></span>
+                                    <input type="checkbox" name="categories[]" value="<?php echo esc_attr($cat->term_id); ?>">
+                                    <span><?php echo esc_html($cat->name); ?></span>
                                 </label>
                             <?php endforeach; ?>
                         </div>
@@ -1779,7 +1877,24 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
                             ✓ Single Transaction Authorized in AUD (Master Invoice)
                         </div>
                     </div>
-                    <div id="fulfillment-invoice-link-wrap"></div>
+                    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                        <div style="display:flex;align-items:center;gap:8px;">
+                            <label for="fulfillment-master-status" style="font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:var(--text-muted);font-weight:600;">Master Status:</label>
+                            <select id="fulfillment-master-status" class="form-control" style="width:auto;min-width:165px;padding:6px 10px;font-size:12px;">
+                                <option value="pending">Pending payment</option>
+                                <option value="processing">Processing</option>
+                                <option value="on-hold">On hold</option>
+                                <option value="partially-shipped">Partially Shipped</option>
+                                <option value="completed">Completed</option>
+                                <option value="cancelled">Cancelled</option>
+                                <option value="refunded">Refunded</option>
+                            </select>
+                            <button type="button" class="btn-update-item" id="btn-save-master-status" style="padding:7px 14px;font-size:12px;">
+                                <span>Update Master Status</span>
+                            </button>
+                        </div>
+                        <div id="fulfillment-invoice-link-wrap"></div>
+                    </div>
                 </div>
 
                 <div class="section-divider" style="margin-top:0;">
@@ -1808,622 +1923,642 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
          6. DASHBOARD CLIENT JAVASCRIPT CONTROLLER
          ========================================================================= -->
     <script>
-    (function() {
-        const AJAX_URL      = '<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>';
-        const NONCE         = '<?php echo esc_js( $nonce ); ?>';
-        const INVOICE_NONCE = '<?php echo esc_js( wp_create_nonce( 'essenza_tax_invoice' ) ); ?>';
+        (function() {
+            const AJAX_URL = '<?php echo esc_url(admin_url('admin-ajax.php')); ?>';
+            const NONCE = '<?php echo esc_js($nonce); ?>';
+            const INVOICE_NONCE = '<?php echo esc_js(wp_create_nonce('essenza_tax_invoice')); ?>';
 
-        // Elements
-        const modalBackdrop    = document.getElementById('product-modal');
-        const modalHeading     = document.getElementById('modal-heading');
-        const productForm      = document.getElementById('product-form');
-        const btnOpenCreate    = document.getElementById('btn-open-create');
-        const btnCloseModal    = document.getElementById('btn-close-modal');
-        const btnCancelModal   = document.getElementById('btn-cancel-modal');
-        const dropZone         = document.getElementById('drop-zone');
-        const dropzoneIcon     = document.getElementById('dropzone-icon');
-        const dropzoneText     = document.getElementById('dropzone-text');
-        const btnBrowseFile    = document.getElementById('btn-browse-file');
-        const fileInput        = document.getElementById('field-image');
-        const imagePreviewWrap = document.getElementById('image-preview-wrap');
-        const imagePreviewImg  = document.getElementById('image-preview-img');
-        const previewFilename  = document.getElementById('preview-filename');
-        const previewFilesize  = document.getElementById('preview-filesize');
-        const btnRemoveImg     = document.getElementById('btn-remove-img');
-        const fieldRemoveImg   = document.getElementById('field-remove-image');
-        const saveBtnText      = document.getElementById('save-btn-text');
-        const deleteModal      = document.getElementById('delete-modal');
-        const deleteProdTitle  = document.getElementById('delete-product-title');
-        const btnConfirmDelete = document.getElementById('btn-confirm-delete');
-        const btnCancelDelete  = document.getElementById('btn-cancel-delete');
-        const toastContainer   = document.getElementById('toast-container');
-        const btnPromptCat     = document.getElementById('btn-prompt-cat');
-        const catContainer     = document.getElementById('cat-checkboxes-container');
+            // Elements
+            const modalBackdrop = document.getElementById('product-modal');
+            const modalHeading = document.getElementById('modal-heading');
+            const productForm = document.getElementById('product-form');
+            const btnOpenCreate = document.getElementById('btn-open-create');
+            const btnCloseModal = document.getElementById('btn-close-modal');
+            const btnCancelModal = document.getElementById('btn-cancel-modal');
+            const dropZone = document.getElementById('drop-zone');
+            const dropzoneIcon = document.getElementById('dropzone-icon');
+            const dropzoneText = document.getElementById('dropzone-text');
+            const btnBrowseFile = document.getElementById('btn-browse-file');
+            const fileInput = document.getElementById('field-image');
+            const imagePreviewWrap = document.getElementById('image-preview-wrap');
+            const imagePreviewImg = document.getElementById('image-preview-img');
+            const previewFilename = document.getElementById('preview-filename');
+            const previewFilesize = document.getElementById('preview-filesize');
+            const btnRemoveImg = document.getElementById('btn-remove-img');
+            const fieldRemoveImg = document.getElementById('field-remove-image');
+            const saveBtnText = document.getElementById('save-btn-text');
+            const deleteModal = document.getElementById('delete-modal');
+            const deleteProdTitle = document.getElementById('delete-product-title');
+            const btnConfirmDelete = document.getElementById('btn-confirm-delete');
+            const btnCancelDelete = document.getElementById('btn-cancel-delete');
+            const toastContainer = document.getElementById('toast-container');
+            const btnPromptCat = document.getElementById('btn-prompt-cat');
+            const catContainer = document.getElementById('cat-checkboxes-container');
 
-        let pendingDeleteId = 0;
+            let pendingDeleteId = 0;
 
-        function escapeHtml(str) {
-            return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-        }
-
-        // Toast Helper
-        function showToast(msg, type = 'success') {
-            const toast = document.createElement('div');
-            toast.className = `toast ${type}`;
-            const icon = type === 'success' ? '✓' : '⚠️';
-            toast.innerHTML = `<span style="font-weight:700;">${icon}</span><span>${msg}</span>`;
-            toastContainer.appendChild(toast);
-            
-            requestAnimationFrame(() => {
-                toast.classList.add('show');
-            });
-
-            setTimeout(() => {
-                toast.classList.remove('show');
-                setTimeout(() => toast.remove(), 350);
-            }, 3500);
-        }
-
-        // Open Modal (Create Mode)
-        btnOpenCreate.addEventListener('click', () => {
-            currentSelectedFile = null;
-            productForm.reset();
-            document.getElementById('field-product-id').value = '0';
-            fieldRemoveImg.value = '0';
-            modalHeading.textContent = 'Add New Furniture Piece';
-            saveBtnText.textContent = 'Save & Publish Piece';
-            imagePreviewWrap.style.display = 'none';
-            imagePreviewImg.src = '';
-
-            const modalAlert = document.getElementById('modal-error-alert');
-            if (modalAlert) modalAlert.style.display = 'none';
-
-            // Reset Dropzone UI
-            if (dropZone) {
-                dropZone.classList.remove('has-file', 'dragover');
-                if (dropzoneIcon) dropzoneIcon.textContent = '📷';
-                if (dropzoneText) dropzoneText.innerHTML = 'Drag &amp; Drop product photography here or browse';
-            }
-            
-            // Reset and default select first category
-            const catCbs = document.querySelectorAll('input[name="categories[]"]');
-            catCbs.forEach(cb => cb.checked = false);
-            if (catCbs.length > 0) {
-                catCbs[0].checked = true;
-            }
-            
-            modalBackdrop.classList.add('open');
-        });
-
-        // Close Modal
-        function closeModal() {
-            modalBackdrop.classList.remove('open');
-        }
-        btnCloseModal.addEventListener('click', closeModal);
-        btnCancelModal.addEventListener('click', closeModal);
-        modalBackdrop.addEventListener('click', (e) => {
-            if (e.target === modalBackdrop) closeModal();
-        });
-
-        // Global Window Drag/Drop Prevention (stops browser from opening dropped files in new tab or showing forbidden icon)
-        window.addEventListener('dragover', (e) => {
-            if (!e.target.closest || !e.target.closest('#drop-zone')) {
-                e.preventDefault();
-                if (e.dataTransfer) {
-                    e.dataTransfer.dropEffect = 'none';
-                }
-            }
-        }, false);
-        window.addEventListener('drop', (e) => {
-            if (!e.target.closest || !e.target.closest('#drop-zone')) {
-                e.preventDefault();
-            }
-        }, false);
-
-        // Click on Dropzone or Browse Button triggers native file picker
-        dropZone.addEventListener('click', (e) => {
-            fileInput.click();
-        });
-        if (btnBrowseFile) {
-            btnBrowseFile.addEventListener('click', (e) => {
-                e.stopPropagation();
-                fileInput.click();
-            });
-        }
-
-        // Drop Zone dragover & dragenter with explicit 'copy' effect (shows "+" / OK cursor)
-        ['dragenter', 'dragover'].forEach(eventName => {
-            dropZone.addEventListener(eventName, (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                if (e.dataTransfer) {
-                    e.dataTransfer.dropEffect = 'copy';
-                }
-                dropZone.classList.add('dragover');
-            }, false);
-        });
-
-        // Drop Zone dragleave & dragend
-        ['dragleave', 'dragend'].forEach(eventName => {
-            dropZone.addEventListener(eventName, (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                if (!dropZone.contains(e.relatedTarget)) {
-                    dropZone.classList.remove('dragover');
-                }
-            }, false);
-        });
-
-        // Drop Zone drop handler
-        dropZone.addEventListener('drop', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            dropZone.classList.remove('dragover');
-            const dt = e.dataTransfer;
-            if (dt && dt.files && dt.files.length > 0) {
-                handleFileSelect(dt.files[0], dt.files);
-            }
-        }, false);
-
-        // Native file input change
-        fileInput.addEventListener('change', () => {
-            if (fileInput.files && fileInput.files.length > 0) {
-                handleFileSelect(fileInput.files[0], fileInput.files);
-            }
-        });
-
-        // Robust File Selection & Image Preview Engine
-        let currentSelectedFile = null;
-
-        function handleFileSelect(file, fileList) {
-            if (!file) return;
-            currentSelectedFile = file;
-
-            // Check MIME or extension case-insensitively
-            const validExts = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif', 'jfif', 'bmp'];
-            const ext = (file.name.split('.').pop() || '').toLowerCase();
-            const isImage = (file.type && file.type.startsWith('image/')) || validExts.includes(ext);
-
-            if (!isImage) {
-                showToast('Please select a valid image file (JPG, PNG, WebP, JFIF).', 'error');
-                return;
+            function escapeHtml(str) {
+                return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
             }
 
-            if (file.size > 15 * 1024 * 1024) {
-                showToast('Image file exceeds 15MB limit. Please upload a smaller image.', 'error');
-                return;
-            }
+            // Toast Helper
+            function showToast(msg, type = 'success') {
+                const toast = document.createElement('div');
+                toast.className = `toast ${type}`;
+                const icon = type === 'success' ? '✓' : '⚠️';
+                toast.innerHTML = `<span style="font-weight:700;">${icon}</span><span>${msg}</span>`;
+                toastContainer.appendChild(toast);
 
-            // Sync dropped file to the hidden file input via DataTransfer
-            try {
-                const dt = new DataTransfer();
-                dt.items.add(file);
-                fileInput.files = dt.files;
-            } catch (err) {
-                if (fileList) {
-                    try { fileInput.files = fileList; } catch(e) {}
-                }
-            }
-
-            fieldRemoveImg.value = '0';
-            previewFilename.textContent = file.name;
-            previewFilesize.textContent = (file.size / 1024 / 1024).toFixed(2) + ' MB (Ready)';
-
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                imagePreviewImg.src = e.target.result;
-                imagePreviewWrap.style.display = 'flex';
-                dropZone.classList.add('has-file');
-                if (dropzoneIcon) dropzoneIcon.textContent = '🖼️';
-                if (dropzoneText) {
-                    dropzoneText.innerHTML = '<span style="color:#10B981;font-weight:700;">✓ Photo OK &amp; Attached:</span> ' + escapeHtml(file.name) + ' <span style="font-size:12px;color:var(--text-muted);text-decoration:underline;">(Click to replace)</span>';
-                }
-                showToast('✓ Photo attached: ' + file.name, 'success');
-            };
-            reader.onerror = () => {
-                showToast('Failed to read selected image.', 'error');
-            };
-            reader.readAsDataURL(file);
-        }
-
-        btnRemoveImg.addEventListener('click', (e) => {
-            e.stopPropagation();
-            currentSelectedFile = null;
-            fileInput.value = '';
-            imagePreviewImg.src = '';
-            imagePreviewWrap.style.display = 'none';
-            fieldRemoveImg.value = '1';
-            dropZone.classList.remove('has-file');
-            if (dropzoneIcon) dropzoneIcon.textContent = '📷';
-            if (dropzoneText) dropzoneText.innerHTML = 'Drag &amp; Drop product photography here or browse';
-            showToast('Image removed.', 'notice');
-        });
-
-        // Save / Submit Product Form
-        productForm.addEventListener('submit', function(e) {
-            e.preventDefault();
-            
-            const btn = document.getElementById('btn-save-product');
-            const modalAlert = document.getElementById('modal-error-alert');
-            const modalAlertText = document.getElementById('modal-error-text');
-            if (modalAlert) modalAlert.style.display = 'none';
-
-            btn.disabled = true;
-            const originalText = saveBtnText.textContent;
-            saveBtnText.textContent = 'Saving to Database...';
-
-            const formData = new FormData(productForm);
-            formData.append('action', 'essenza_admin_save_product');
-            formData.append('security', NONCE);
-
-            // Guarantee attached file is sent in payload
-            if (currentSelectedFile) {
-                formData.set('product_image', currentSelectedFile, currentSelectedFile.name);
-            }
-
-            fetch(AJAX_URL, {
-                method: 'POST',
-                body: formData,
-                credentials: 'same-origin'
-            })
-            .then(async res => {
-                const text = await res.text();
-                try {
-                    return JSON.parse(text);
-                } catch(e) {
-                    const cleanErr = text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-                    throw new Error(cleanErr.substring(0, 150) || 'Server response error');
-                }
-            })
-            .then(data => {
-                btn.disabled = false;
-                saveBtnText.textContent = originalText;
-
-                if (data.success) {
-                    showToast(data.data.message || 'Product saved successfully!');
-                    closeModal();
-                    updateOrAddTableRow(data.data.product);
-
-                    // Clear filters so the new piece is guaranteed visible in the table
-                    if (filterSearch) filterSearch.value = '';
-                    if (filterCategory) filterCategory.value = '';
-                    if (filterOrigin) filterOrigin.value = '';
-                    if (filterStatus) filterStatus.value = '';
-                    applyFilters();
-
-                    if (data.data.product && data.data.product.id) {
-                        setTimeout(() => {
-                            const newRow = document.querySelector(`tr[data-id="${data.data.product.id}"]`);
-                            if (newRow) {
-                                newRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                            }
-                        }, 120);
-                    }
-                } else {
-                    const errMsg = (data.data && data.data.message) ? data.data.message : 'Failed to save product.';
-                    showToast(errMsg, 'error');
-                    if (modalAlert && modalAlertText) {
-                        modalAlertText.textContent = errMsg;
-                        modalAlert.style.display = 'block';
-                        modalAlert.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                    }
-                }
-            })
-            .catch(err => {
-                btn.disabled = false;
-                saveBtnText.textContent = originalText;
-                const errMsg = err.message || 'Network error while saving product.';
-                showToast(errMsg, 'error');
-                if (modalAlert && modalAlertText) {
-                    modalAlertText.textContent = errMsg;
-                    modalAlert.style.display = 'block';
-                }
-            });
-        });
-
-        // Edit Product Button Click
-        document.addEventListener('click', function(e) {
-            const editBtn = e.target.closest('.btn-edit-product');
-            if (!editBtn || editBtn.disabled) return;
-
-            const pid = editBtn.dataset.id;
-            const origHtml = editBtn.innerHTML;
-            editBtn.disabled = true;
-            editBtn.innerHTML = '<span>Loading...</span>';
-            modalHeading.textContent = `Edit Furniture Piece #${pid}`;
-            saveBtnText.textContent = 'Update & Sync Piece';
-
-            showToast('Loading product details...', 'success');
-
-            fetch(`${AJAX_URL}?action=essenza_admin_get_product_data&security=${NONCE}&product_id=${pid}`)
-            .then(res => res.json())
-            .then(data => {
-                editBtn.disabled = false;
-                editBtn.innerHTML = origHtml;
-                if (!data.success) {
-                    showToast(data.data.message || 'Error fetching product', 'error');
-                    return;
-                }
-                const p = data.data;
-                document.getElementById('field-product-id').value = p.id;
-                document.getElementById('field-title').value = p.title || '';
-                document.getElementById('field-slug').value = p.slug || '';
-                document.getElementById('field-sku').value = p.sku || '';
-                document.getElementById('field-reg-price').value = p.regular_price || '';
-                document.getElementById('field-sale-price').value = p.sale_price || '';
-                document.getElementById('field-stock-status').value = p.stock_status || 'instock';
-                document.getElementById('field-stock-qty').value = p.stock_quantity || '';
-                document.getElementById('field-status').value = p.status || 'publish';
-                document.getElementById('field-featured').checked = !!p.is_featured;
-                document.getElementById('field-origin').value = p.origin_type || 'in_house';
-                document.getElementById('field-lead-label').value = p.lead_time_label || '';
-                document.getElementById('field-lead-min').value = p.lead_time_min_days || 1;
-                document.getElementById('field-lead-max').value = p.lead_time_max_days || 3;
-                document.getElementById('field-freight-tier').value = p.freight_tier || 'bulky_furniture';
-                document.getElementById('field-cubic').value = p.cubic_meters || 0.0;
-                document.getElementById('field-short-desc').value = p.short_description || '';
-                document.getElementById('field-desc').value = p.description || '';
-                
-                // Categories
-                document.querySelectorAll('input[name="categories[]"]').forEach(cb => {
-                    cb.checked = p.categories && p.categories.includes(parseInt(cb.value));
+                requestAnimationFrame(() => {
+                    toast.classList.add('show');
                 });
 
-                // Image
+                setTimeout(() => {
+                    toast.classList.remove('show');
+                    setTimeout(() => toast.remove(), 350);
+                }, 3500);
+            }
+
+            // Open Modal (Create Mode)
+            btnOpenCreate.addEventListener('click', () => {
+                currentSelectedFile = null;
+                productForm.reset();
+                document.getElementById('field-product-id').value = '0';
                 fieldRemoveImg.value = '0';
-                fileInput.value = '';
-                if (p.image_url) {
-                    imagePreviewImg.src = p.image_url;
-                    previewFilename.textContent = 'Existing Product Photography';
-                    previewFilesize.textContent = 'Active Featured Image';
-                    imagePreviewWrap.style.display = 'flex';
-                    if (dropZone) {
-                        dropZone.classList.add('has-file');
-                        if (dropzoneIcon) dropzoneIcon.textContent = '🖼️';
-                        if (dropzoneText) dropzoneText.innerHTML = '<span style="color:#C5A059;font-weight:700;">Existing Photo Active:</span> <span style="font-size:12px;color:var(--text-muted);text-decoration:underline;">(Drop or browse to replace)</span>';
-                    }
-                } else {
-                    imagePreviewWrap.style.display = 'none';
-                    if (dropZone) {
-                        dropZone.classList.remove('has-file');
-                        if (dropzoneIcon) dropzoneIcon.textContent = '📷';
-                        if (dropzoneText) dropzoneText.innerHTML = 'Drag &amp; Drop product photography here or browse';
-                    }
+                modalHeading.textContent = 'Add New Furniture Piece';
+                saveBtnText.textContent = 'Save & Publish Piece';
+                imagePreviewWrap.style.display = 'none';
+                imagePreviewImg.src = '';
+
+                const modalAlert = document.getElementById('modal-error-alert');
+                if (modalAlert) modalAlert.style.display = 'none';
+
+                // Reset Dropzone UI
+                if (dropZone) {
+                    dropZone.classList.remove('has-file', 'dragover');
+                    if (dropzoneIcon) dropzoneIcon.textContent = '📷';
+                    if (dropzoneText) dropzoneText.innerHTML = 'Drag &amp; Drop product photography here or browse';
+                }
+
+                // Reset and default select first category
+                const catCbs = document.querySelectorAll('input[name="categories[]"]');
+                catCbs.forEach(cb => cb.checked = false);
+                if (catCbs.length > 0) {
+                    catCbs[0].checked = true;
                 }
 
                 modalBackdrop.classList.add('open');
-            })
-            .catch(() => {
-                editBtn.disabled = false;
-                editBtn.innerHTML = origHtml;
-                showToast('Error connecting to server.', 'error');
             });
-        });
 
-        // Quick Toggle Visibility (Publish / Draft)
-        document.addEventListener('click', function(e) {
-            const toggleBtn = e.target.closest('.btn-toggle-visibility');
-            if (!toggleBtn) return;
+            // Close Modal
+            function closeModal() {
+                modalBackdrop.classList.remove('open');
+            }
+            btnCloseModal.addEventListener('click', closeModal);
+            btnCancelModal.addEventListener('click', closeModal);
+            modalBackdrop.addEventListener('click', (e) => {
+                if (e.target === modalBackdrop) closeModal();
+            });
 
-            const pid = toggleBtn.dataset.id;
-            toggleBtn.disabled = true;
-
-            const formData = new FormData();
-            formData.append('action', 'essenza_admin_toggle_visibility');
-            formData.append('security', NONCE);
-            formData.append('product_id', pid);
-
-            fetch(AJAX_URL, { method: 'POST', body: formData })
-            .then(res => res.json())
-            .then(data => {
-                toggleBtn.disabled = false;
-                if (data.success) {
-                    toggleBtn.textContent = data.data.label;
-                    if (data.data.new_status === 'publish') {
-                        toggleBtn.className = 'badge btn-toggle-visibility badge-status-publish';
-                    } else {
-                        toggleBtn.className = 'badge btn-toggle-visibility badge-status-draft';
+            // Global Window Drag/Drop Prevention (stops browser from opening dropped files in new tab or showing forbidden icon)
+            window.addEventListener('dragover', (e) => {
+                if (!e.target.closest || !e.target.closest('#drop-zone')) {
+                    e.preventDefault();
+                    if (e.dataTransfer) {
+                        e.dataTransfer.dropEffect = 'none';
                     }
-                    const row = document.querySelector(`tr[data-id="${pid}"]`);
-                    if (row) row.dataset.status = data.data.new_status;
-                    showToast(data.data.message);
-                } else {
-                    showToast(data.data.message || 'Error updating status', 'error');
                 }
-            })
-            .catch(() => {
-                toggleBtn.disabled = false;
-                showToast('Error connecting to server.', 'error');
+            }, false);
+            window.addEventListener('drop', (e) => {
+                if (!e.target.closest || !e.target.closest('#drop-zone')) {
+                    e.preventDefault();
+                }
+            }, false);
+
+            // Click on Dropzone or Browse Button triggers native file picker
+            dropZone.addEventListener('click', (e) => {
+                fileInput.click();
             });
-        });
+            if (btnBrowseFile) {
+                btnBrowseFile.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    fileInput.click();
+                });
+            }
 
-        // Quick Toggle Featured
-        document.addEventListener('click', function(e) {
-            const featBtn = e.target.closest('.featured-toggle');
-            if (!featBtn) return;
-
-            const pid = featBtn.dataset.id;
-            featBtn.disabled = true;
-
-            const formData = new FormData();
-            formData.append('action', 'essenza_admin_toggle_featured');
-            formData.append('security', NONCE);
-            formData.append('product_id', pid);
-
-            fetch(AJAX_URL, { method: 'POST', body: formData })
-            .then(res => res.json())
-            .then(data => {
-                featBtn.disabled = false;
-                if (data.success) {
-                    if (data.data.is_featured) {
-                        featBtn.classList.add('active');
-                    } else {
-                        featBtn.classList.remove('active');
+            // Drop Zone dragover & dragenter with explicit 'copy' effect (shows "+" / OK cursor)
+            ['dragenter', 'dragover'].forEach(eventName => {
+                dropZone.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (e.dataTransfer) {
+                        e.dataTransfer.dropEffect = 'copy';
                     }
-                    showToast(data.data.message);
-                }
-            })
-            .catch(() => {
-                featBtn.disabled = false;
+                    dropZone.classList.add('dragover');
+                }, false);
             });
-        });
 
-        // Delete Product Handling
-        document.addEventListener('click', function(e) {
-            const delBtn = e.target.closest('.btn-delete-product');
-            if (!delBtn) return;
+            // Drop Zone dragleave & dragend
+            ['dragleave', 'dragend'].forEach(eventName => {
+                dropZone.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (!dropZone.contains(e.relatedTarget)) {
+                        dropZone.classList.remove('dragover');
+                    }
+                }, false);
+            });
 
-            pendingDeleteId = delBtn.dataset.id;
-            deleteProdTitle.textContent = `"${delBtn.dataset.name}"`;
-            deleteModal.classList.add('open');
-        });
+            // Drop Zone drop handler
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZone.classList.remove('dragover');
+                const dt = e.dataTransfer;
+                if (dt && dt.files && dt.files.length > 0) {
+                    handleFileSelect(dt.files[0], dt.files);
+                }
+            }, false);
 
-        btnCancelDelete.addEventListener('click', () => {
-            deleteModal.classList.remove('open');
-            pendingDeleteId = 0;
-        });
+            // Native file input change
+            fileInput.addEventListener('change', () => {
+                if (fileInput.files && fileInput.files.length > 0) {
+                    handleFileSelect(fileInput.files[0], fileInput.files);
+                }
+            });
 
-        btnConfirmDelete.addEventListener('click', () => {
-            if (!pendingDeleteId) return;
+            // Robust File Selection & Image Preview Engine
+            let currentSelectedFile = null;
 
-            btnConfirmDelete.disabled = true;
-            btnConfirmDelete.textContent = 'Deleting...';
+            function handleFileSelect(file, fileList) {
+                if (!file) return;
+                currentSelectedFile = file;
 
-            const formData = new FormData();
-            formData.append('action', 'essenza_admin_delete_product');
-            formData.append('security', NONCE);
-            formData.append('product_id', pendingDeleteId);
+                // Check MIME or extension case-insensitively
+                const validExts = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif', 'jfif', 'bmp'];
+                const ext = (file.name.split('.').pop() || '').toLowerCase();
+                const isImage = (file.type && file.type.startsWith('image/')) || validExts.includes(ext);
 
-            fetch(AJAX_URL, { method: 'POST', body: formData })
-            .then(res => res.json())
-            .then(data => {
-                btnConfirmDelete.disabled = false;
-                btnConfirmDelete.textContent = 'Yes, Delete Piece';
+                if (!isImage) {
+                    showToast('Please select a valid image file (JPG, PNG, WebP, JFIF).', 'error');
+                    return;
+                }
+
+                if (file.size > 15 * 1024 * 1024) {
+                    showToast('Image file exceeds 15MB limit. Please upload a smaller image.', 'error');
+                    return;
+                }
+
+                // Sync dropped file to the hidden file input via DataTransfer
+                try {
+                    const dt = new DataTransfer();
+                    dt.items.add(file);
+                    fileInput.files = dt.files;
+                } catch (err) {
+                    if (fileList) {
+                        try {
+                            fileInput.files = fileList;
+                        } catch (e) {}
+                    }
+                }
+
+                fieldRemoveImg.value = '0';
+                previewFilename.textContent = file.name;
+                previewFilesize.textContent = (file.size / 1024 / 1024).toFixed(2) + ' MB (Ready)';
+
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    imagePreviewImg.src = e.target.result;
+                    imagePreviewWrap.style.display = 'flex';
+                    dropZone.classList.add('has-file');
+                    if (dropzoneIcon) dropzoneIcon.textContent = '🖼️';
+                    if (dropzoneText) {
+                        dropzoneText.innerHTML = '<span style="color:#10B981;font-weight:700;">✓ Photo OK &amp; Attached:</span> ' + escapeHtml(file.name) + ' <span style="font-size:12px;color:var(--text-muted);text-decoration:underline;">(Click to replace)</span>';
+                    }
+                    showToast('✓ Photo attached: ' + file.name, 'success');
+                };
+                reader.onerror = () => {
+                    showToast('Failed to read selected image.', 'error');
+                };
+                reader.readAsDataURL(file);
+            }
+
+            btnRemoveImg.addEventListener('click', (e) => {
+                e.stopPropagation();
+                currentSelectedFile = null;
+                fileInput.value = '';
+                imagePreviewImg.src = '';
+                imagePreviewWrap.style.display = 'none';
+                fieldRemoveImg.value = '1';
+                dropZone.classList.remove('has-file');
+                if (dropzoneIcon) dropzoneIcon.textContent = '📷';
+                if (dropzoneText) dropzoneText.innerHTML = 'Drag &amp; Drop product photography here or browse';
+                showToast('Image removed.', 'notice');
+            });
+
+            // Save / Submit Product Form
+            productForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+
+                const btn = document.getElementById('btn-save-product');
+                const modalAlert = document.getElementById('modal-error-alert');
+                const modalAlertText = document.getElementById('modal-error-text');
+                if (modalAlert) modalAlert.style.display = 'none';
+
+                btn.disabled = true;
+                const originalText = saveBtnText.textContent;
+                saveBtnText.textContent = 'Saving to Database...';
+
+                const formData = new FormData(productForm);
+                formData.append('action', 'essenza_admin_save_product');
+                formData.append('security', NONCE);
+
+                // Guarantee attached file is sent in payload
+                if (currentSelectedFile) {
+                    formData.set('product_image', currentSelectedFile, currentSelectedFile.name);
+                }
+
+                fetch(AJAX_URL, {
+                        method: 'POST',
+                        body: formData,
+                        credentials: 'same-origin'
+                    })
+                    .then(async res => {
+                        const text = await res.text();
+                        try {
+                            return JSON.parse(text);
+                        } catch (e) {
+                            const cleanErr = text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+                            throw new Error(cleanErr.substring(0, 150) || 'Server response error');
+                        }
+                    })
+                    .then(data => {
+                        btn.disabled = false;
+                        saveBtnText.textContent = originalText;
+
+                        if (data.success) {
+                            showToast(data.data.message || 'Product saved successfully!');
+                            closeModal();
+                            updateOrAddTableRow(data.data.product);
+
+                            // Clear filters so the new piece is guaranteed visible in the table
+                            if (filterSearch) filterSearch.value = '';
+                            if (filterCategory) filterCategory.value = '';
+                            if (filterOrigin) filterOrigin.value = '';
+                            if (filterStatus) filterStatus.value = '';
+                            applyFilters();
+
+                            if (data.data.product && data.data.product.id) {
+                                setTimeout(() => {
+                                    const newRow = document.querySelector(`tr[data-id="${data.data.product.id}"]`);
+                                    if (newRow) {
+                                        newRow.scrollIntoView({
+                                            behavior: 'smooth',
+                                            block: 'center'
+                                        });
+                                    }
+                                }, 120);
+                            }
+                        } else {
+                            const errMsg = (data.data && data.data.message) ? data.data.message : 'Failed to save product.';
+                            showToast(errMsg, 'error');
+                            if (modalAlert && modalAlertText) {
+                                modalAlertText.textContent = errMsg;
+                                modalAlert.style.display = 'block';
+                                modalAlert.scrollIntoView({
+                                    behavior: 'smooth',
+                                    block: 'nearest'
+                                });
+                            }
+                        }
+                    })
+                    .catch(err => {
+                        btn.disabled = false;
+                        saveBtnText.textContent = originalText;
+                        const errMsg = err.message || 'Network error while saving product.';
+                        showToast(errMsg, 'error');
+                        if (modalAlert && modalAlertText) {
+                            modalAlertText.textContent = errMsg;
+                            modalAlert.style.display = 'block';
+                        }
+                    });
+            });
+
+            // Edit Product Button Click
+            document.addEventListener('click', function(e) {
+                const editBtn = e.target.closest('.btn-edit-product');
+                if (!editBtn || editBtn.disabled) return;
+
+                const pid = editBtn.dataset.id;
+                const origHtml = editBtn.innerHTML;
+                editBtn.disabled = true;
+                editBtn.innerHTML = '<span>Loading...</span>';
+                modalHeading.textContent = `Edit Furniture Piece #${pid}`;
+                saveBtnText.textContent = 'Update & Sync Piece';
+
+                showToast('Loading product details...', 'success');
+
+                fetch(`${AJAX_URL}?action=essenza_admin_get_product_data&security=${NONCE}&product_id=${pid}`)
+                    .then(res => res.json())
+                    .then(data => {
+                        editBtn.disabled = false;
+                        editBtn.innerHTML = origHtml;
+                        if (!data.success) {
+                            showToast(data.data.message || 'Error fetching product', 'error');
+                            return;
+                        }
+                        const p = data.data;
+                        document.getElementById('field-product-id').value = p.id;
+                        document.getElementById('field-title').value = p.title || '';
+                        document.getElementById('field-slug').value = p.slug || '';
+                        document.getElementById('field-sku').value = p.sku || '';
+                        document.getElementById('field-reg-price').value = p.regular_price || '';
+                        document.getElementById('field-sale-price').value = p.sale_price || '';
+                        document.getElementById('field-stock-status').value = p.stock_status || 'instock';
+                        document.getElementById('field-stock-qty').value = p.stock_quantity || '';
+                        document.getElementById('field-status').value = p.status || 'publish';
+                        document.getElementById('field-featured').checked = !!p.is_featured;
+                        document.getElementById('field-origin').value = p.origin_type || 'in_house';
+                        document.getElementById('field-lead-label').value = p.lead_time_label || '';
+                        document.getElementById('field-lead-min').value = p.lead_time_min_days || 1;
+                        document.getElementById('field-lead-max').value = p.lead_time_max_days || 3;
+                        document.getElementById('field-freight-tier').value = p.freight_tier || 'bulky_furniture';
+                        document.getElementById('field-cubic').value = p.cubic_meters || 0.0;
+                        document.getElementById('field-short-desc').value = p.short_description || '';
+                        document.getElementById('field-desc').value = p.description || '';
+
+                        // Categories
+                        document.querySelectorAll('input[name="categories[]"]').forEach(cb => {
+                            cb.checked = p.categories && p.categories.includes(parseInt(cb.value));
+                        });
+
+                        // Image
+                        fieldRemoveImg.value = '0';
+                        fileInput.value = '';
+                        if (p.image_url) {
+                            imagePreviewImg.src = p.image_url;
+                            previewFilename.textContent = 'Existing Product Photography';
+                            previewFilesize.textContent = 'Active Featured Image';
+                            imagePreviewWrap.style.display = 'flex';
+                            if (dropZone) {
+                                dropZone.classList.add('has-file');
+                                if (dropzoneIcon) dropzoneIcon.textContent = '🖼️';
+                                if (dropzoneText) dropzoneText.innerHTML = '<span style="color:#C5A059;font-weight:700;">Existing Photo Active:</span> <span style="font-size:12px;color:var(--text-muted);text-decoration:underline;">(Drop or browse to replace)</span>';
+                            }
+                        } else {
+                            imagePreviewWrap.style.display = 'none';
+                            if (dropZone) {
+                                dropZone.classList.remove('has-file');
+                                if (dropzoneIcon) dropzoneIcon.textContent = '📷';
+                                if (dropzoneText) dropzoneText.innerHTML = 'Drag &amp; Drop product photography here or browse';
+                            }
+                        }
+
+                        modalBackdrop.classList.add('open');
+                    })
+                    .catch(() => {
+                        editBtn.disabled = false;
+                        editBtn.innerHTML = origHtml;
+                        showToast('Error connecting to server.', 'error');
+                    });
+            });
+
+            // Quick Toggle Visibility (Publish / Draft)
+            document.addEventListener('click', function(e) {
+                const toggleBtn = e.target.closest('.btn-toggle-visibility');
+                if (!toggleBtn) return;
+
+                const pid = toggleBtn.dataset.id;
+                toggleBtn.disabled = true;
+
+                const formData = new FormData();
+                formData.append('action', 'essenza_admin_toggle_visibility');
+                formData.append('security', NONCE);
+                formData.append('product_id', pid);
+
+                fetch(AJAX_URL, {
+                        method: 'POST',
+                        body: formData
+                    })
+                    .then(res => res.json())
+                    .then(data => {
+                        toggleBtn.disabled = false;
+                        if (data.success) {
+                            toggleBtn.textContent = data.data.label;
+                            if (data.data.new_status === 'publish') {
+                                toggleBtn.className = 'badge btn-toggle-visibility badge-status-publish';
+                            } else {
+                                toggleBtn.className = 'badge btn-toggle-visibility badge-status-draft';
+                            }
+                            const row = document.querySelector(`tr[data-id="${pid}"]`);
+                            if (row) row.dataset.status = data.data.new_status;
+                            showToast(data.data.message);
+                        } else {
+                            showToast(data.data.message || 'Error updating status', 'error');
+                        }
+                    })
+                    .catch(() => {
+                        toggleBtn.disabled = false;
+                        showToast('Error connecting to server.', 'error');
+                    });
+            });
+
+            // Quick Toggle Featured
+            document.addEventListener('click', function(e) {
+                const featBtn = e.target.closest('.featured-toggle');
+                if (!featBtn) return;
+
+                const pid = featBtn.dataset.id;
+                featBtn.disabled = true;
+
+                const formData = new FormData();
+                formData.append('action', 'essenza_admin_toggle_featured');
+                formData.append('security', NONCE);
+                formData.append('product_id', pid);
+
+                fetch(AJAX_URL, {
+                        method: 'POST',
+                        body: formData
+                    })
+                    .then(res => res.json())
+                    .then(data => {
+                        featBtn.disabled = false;
+                        if (data.success) {
+                            if (data.data.is_featured) {
+                                featBtn.classList.add('active');
+                            } else {
+                                featBtn.classList.remove('active');
+                            }
+                            showToast(data.data.message);
+                        }
+                    })
+                    .catch(() => {
+                        featBtn.disabled = false;
+                    });
+            });
+
+            // Delete Product Handling
+            document.addEventListener('click', function(e) {
+                const delBtn = e.target.closest('.btn-delete-product');
+                if (!delBtn) return;
+
+                pendingDeleteId = delBtn.dataset.id;
+                deleteProdTitle.textContent = `"${delBtn.dataset.name}"`;
+                deleteModal.classList.add('open');
+            });
+
+            btnCancelDelete.addEventListener('click', () => {
                 deleteModal.classList.remove('open');
-
-                if (data.success) {
-                    const row = document.querySelector(`tr[data-id="${pendingDeleteId}"]`);
-                    if (row) {
-                        row.style.transition = 'all 0.3s ease';
-                        row.style.opacity = '0';
-                        row.style.transform = 'scale(0.95)';
-                        setTimeout(() => row.remove(), 300);
-                    }
-                    showToast(data.data.message);
-                    pendingDeleteId = 0;
-                } else {
-                    showToast(data.data.message || 'Error deleting product', 'error');
-                }
-            })
-            .catch(() => {
-                btnConfirmDelete.disabled = false;
-                btnConfirmDelete.textContent = 'Yes, Delete Piece';
-                showToast('Error connecting to server.', 'error');
+                pendingDeleteId = 0;
             });
-        });
 
-        // Add Category on the fly
-        btnPromptCat.addEventListener('click', () => {
-            const catName = prompt('Enter new furniture category name:');
-            if (!catName || !catName.trim()) return;
+            btnConfirmDelete.addEventListener('click', () => {
+                if (!pendingDeleteId) return;
 
-            const formData = new FormData();
-            formData.append('action', 'essenza_admin_add_category');
-            formData.append('security', NONCE);
-            formData.append('cat_name', catName.trim());
+                btnConfirmDelete.disabled = true;
+                btnConfirmDelete.textContent = 'Deleting...';
 
-            fetch(AJAX_URL, { method: 'POST', body: formData })
-            .then(res => res.json())
-            .then(data => {
-                if (data.success) {
-                    const label = document.createElement('label');
-                    label.className = 'cat-item';
-                    label.innerHTML = `
+                const formData = new FormData();
+                formData.append('action', 'essenza_admin_delete_product');
+                formData.append('security', NONCE);
+                formData.append('product_id', pendingDeleteId);
+
+                fetch(AJAX_URL, {
+                        method: 'POST',
+                        body: formData
+                    })
+                    .then(res => res.json())
+                    .then(data => {
+                        btnConfirmDelete.disabled = false;
+                        btnConfirmDelete.textContent = 'Yes, Delete Piece';
+                        deleteModal.classList.remove('open');
+
+                        if (data.success) {
+                            const row = document.querySelector(`tr[data-id="${pendingDeleteId}"]`);
+                            if (row) {
+                                row.style.transition = 'all 0.3s ease';
+                                row.style.opacity = '0';
+                                row.style.transform = 'scale(0.95)';
+                                setTimeout(() => row.remove(), 300);
+                            }
+                            showToast(data.data.message);
+                            pendingDeleteId = 0;
+                        } else {
+                            showToast(data.data.message || 'Error deleting product', 'error');
+                        }
+                    })
+                    .catch(() => {
+                        btnConfirmDelete.disabled = false;
+                        btnConfirmDelete.textContent = 'Yes, Delete Piece';
+                        showToast('Error connecting to server.', 'error');
+                    });
+            });
+
+            // Add Category on the fly
+            btnPromptCat.addEventListener('click', () => {
+                const catName = prompt('Enter new furniture category name:');
+                if (!catName || !catName.trim()) return;
+
+                const formData = new FormData();
+                formData.append('action', 'essenza_admin_add_category');
+                formData.append('security', NONCE);
+                formData.append('cat_name', catName.trim());
+
+                fetch(AJAX_URL, {
+                        method: 'POST',
+                        body: formData
+                    })
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.success) {
+                            const label = document.createElement('label');
+                            label.className = 'cat-item';
+                            label.innerHTML = `
                         <input type="checkbox" name="categories[]" value="${data.data.term_id}" checked>
                         <span>${data.data.name}</span>
                     `;
-                    catContainer.appendChild(label);
-                    showToast(data.data.message);
-                } else {
-                    showToast(data.data.message || 'Error creating category', 'error');
-                }
+                            catContainer.appendChild(label);
+                            showToast(data.data.message);
+                        } else {
+                            showToast(data.data.message || 'Error creating category', 'error');
+                        }
+                    });
             });
-        });
 
-        // Real-time Search and Filtering
-        const filterSearch   = document.getElementById('filter-search');
-        const filterCategory = document.getElementById('filter-category');
-        const filterOrigin   = document.getElementById('filter-origin');
-        const filterStatus   = document.getElementById('filter-status');
+            // Real-time Search and Filtering
+            const filterSearch = document.getElementById('filter-search');
+            const filterCategory = document.getElementById('filter-category');
+            const filterOrigin = document.getElementById('filter-origin');
+            const filterStatus = document.getElementById('filter-status');
 
-        function applyFilters() {
-            const q = filterSearch.value.trim().toLowerCase();
-            const cat = filterCategory.value.toLowerCase();
-            const origin = filterOrigin.value.toLowerCase();
-            const status = filterStatus.value.toLowerCase();
+            function applyFilters() {
+                const q = filterSearch.value.trim().toLowerCase();
+                const cat = filterCategory.value.toLowerCase();
+                const origin = filterOrigin.value.toLowerCase();
+                const status = filterStatus.value.toLowerCase();
 
-            const rows = document.querySelectorAll('#product-rows-body tr[data-id]');
-            let visibleCount = 0;
+                const rows = document.querySelectorAll('#product-rows-body tr[data-id]');
+                let visibleCount = 0;
 
-            rows.forEach(row => {
-                const rTitle = row.dataset.title || '';
-                const rSku   = row.dataset.sku || '';
-                const rCat   = row.dataset.category || '';
-                const rOrig  = row.dataset.origin || '';
-                const rStat  = row.dataset.status || '';
+                rows.forEach(row => {
+                    const rTitle = row.dataset.title || '';
+                    const rSku = row.dataset.sku || '';
+                    const rCat = row.dataset.category || '';
+                    const rOrig = row.dataset.origin || '';
+                    const rStat = row.dataset.status || '';
 
-                const matchesSearch = !q || rTitle.includes(q) || rSku.includes(q);
-                const matchesCat    = !cat || rCat.includes(cat);
-                const matchesOrigin = !origin || rOrig === origin;
-                const matchesStatus = !status || rStat === status;
+                    const matchesSearch = !q || rTitle.includes(q) || rSku.includes(q);
+                    const matchesCat = !cat || rCat.includes(cat);
+                    const matchesOrigin = !origin || rOrig === origin;
+                    const matchesStatus = !status || rStat === status;
 
-                if (matchesSearch && matchesCat && matchesOrigin && matchesStatus) {
-                    row.style.display = '';
-                    visibleCount++;
-                } else {
-                    row.style.display = 'none';
-                }
-            });
-        }
-
-        filterSearch.addEventListener('input', applyFilters);
-        filterCategory.addEventListener('change', applyFilters);
-        filterOrigin.addEventListener('change', applyFilters);
-        filterStatus.addEventListener('change', applyFilters);
-
-        // Helper to insert or update table row dynamically
-        function updateOrAddTableRow(p) {
-            if (!p) return;
-
-            let row = document.querySelector(`tr[data-id="${p.id}"]`);
-            const isNew = !row;
-
-            if (isNew) {
-                // If table was showing "No products found", remove placeholder
-                const emptyRow = document.querySelector('#product-rows-body .table-empty');
-                if (emptyRow && emptyRow.closest('tr')) {
-                    emptyRow.closest('tr').remove();
-                }
-
-                row = document.createElement('tr');
-                row.dataset.id = p.id;
-                document.getElementById('product-rows-body').prepend(row);
-                
-                // Update total count metric
-                const totalMetric = document.getElementById('metric-total');
-                if (totalMetric) totalMetric.textContent = parseInt(totalMetric.textContent || 0) + 1;
+                    if (matchesSearch && matchesCat && matchesOrigin && matchesStatus) {
+                        row.style.display = '';
+                        visibleCount++;
+                    } else {
+                        row.style.display = 'none';
+                    }
+                });
             }
 
-            row.dataset.title = (p.title || '').toLowerCase();
-            row.dataset.sku   = (p.sku || '').toLowerCase();
-            row.dataset.category = (p.categories || '').toLowerCase();
-            row.dataset.origin = p.origin;
-            row.dataset.status = p.status;
+            filterSearch.addEventListener('input', applyFilters);
+            filterCategory.addEventListener('change', applyFilters);
+            filterOrigin.addEventListener('change', applyFilters);
+            filterStatus.addEventListener('change', applyFilters);
 
-            const isInstock = p.stock_status === 'instock';
-            const isPublish = p.status === 'publish';
+            // Helper to insert or update table row dynamically
+            function updateOrAddTableRow(p) {
+                if (!p) return;
 
-            row.innerHTML = `
+                let row = document.querySelector(`tr[data-id="${p.id}"]`);
+                const isNew = !row;
+
+                if (isNew) {
+                    // If table was showing "No products found", remove placeholder
+                    const emptyRow = document.querySelector('#product-rows-body .table-empty');
+                    if (emptyRow && emptyRow.closest('tr')) {
+                        emptyRow.closest('tr').remove();
+                    }
+
+                    row = document.createElement('tr');
+                    row.dataset.id = p.id;
+                    document.getElementById('product-rows-body').prepend(row);
+
+                    // Update total count metric
+                    const totalMetric = document.getElementById('metric-total');
+                    if (totalMetric) totalMetric.textContent = parseInt(totalMetric.textContent || 0) + 1;
+                }
+
+                row.dataset.title = (p.title || '').toLowerCase();
+                row.dataset.sku = (p.sku || '').toLowerCase();
+                row.dataset.category = (p.categories || '').toLowerCase();
+                row.dataset.origin = p.origin;
+                row.dataset.status = p.status;
+
+                const isInstock = p.stock_status === 'instock';
+                const isPublish = p.status === 'publish';
+
+                row.innerHTML = `
                 <td>
                     <div class="product-cell">
                         <div class="thumb-preview">
@@ -2477,144 +2612,168 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
                 </td>
             `;
 
-            row.style.background = 'rgba(197, 168, 128, 0.15)';
-            setTimeout(() => {
-                row.style.transition = 'background 1s ease';
-                row.style.background = '';
-            }, 1000);
-        }
-
-        // =========================================================================
-        // 7. MULTI-ORIGIN ORDERS CONTROLLER & TAB SWITCHER
-        // =========================================================================
-        const tabCatalog = document.getElementById('view-tab-catalog');
-        const tabOrders = document.getElementById('view-tab-orders');
-        const containerCatalog = document.getElementById('view-catalog-container');
-        const containerOrders = document.getElementById('view-orders-container');
-
-        const fulfillmentModal = document.getElementById('fulfillment-modal');
-        const btnCloseFulfillment = document.getElementById('btn-close-fulfillment-modal');
-        const btnCancelFulfillment = document.getElementById('btn-cancel-fulfillment-modal');
-        const fulfillmentItemsList = document.getElementById('fulfillment-items-list');
-        const fulfillmentModalHeading = document.getElementById('fulfillment-modal-heading');
-        const fulfillmentModalSub = document.getElementById('fulfillment-modal-sub');
-        const fulfillmentInvoiceWrap = document.getElementById('fulfillment-invoice-link-wrap');
-
-        const filterOrderSearch = document.getElementById('filter-order-search');
-        const filterOrderStatus = document.getElementById('filter-order-status');
-        const btnRefreshOrders = document.getElementById('btn-refresh-orders');
-
-        let cachedOrders = [];
-        let itemStatusDefs = {
-            'in_stock': { label: 'In Stock & Allocated', color: '#0284c7', bg: '#e0f2fe' },
-            'supplier_ordered': { label: 'Supplier Order Placed', color: '#6366f1', bg: '#e0e7ff' },
-            'awaiting_import': { label: 'Awaiting Sea Freight Import', color: '#d97706', bg: '#fef3c7' },
-            'in_transit': { label: 'In Transit to Customer', color: '#0d9488', bg: '#ccfbf1' },
-            'ready_for_white_glove': { label: 'White Glove Scheduled', color: '#b45309', bg: '#fef3c7' },
-            'delivered': { label: 'Delivered', color: '#16a34a', bg: '#dcfce7' },
-        };
-
-        function switchView(view) {
-            if (view === 'orders') {
-                if (tabCatalog) {
-                    tabCatalog.classList.remove('active');
-                    tabCatalog.style.background = 'none';
-                    tabCatalog.style.color = 'var(--text-muted)';
-                }
-                if (tabOrders) {
-                    tabOrders.classList.add('active');
-                    tabOrders.style.background = 'var(--gold)';
-                    tabOrders.style.color = '#0A0E0C';
-                }
-                if (containerCatalog) containerCatalog.style.display = 'none';
-                if (containerOrders) containerOrders.style.display = 'block';
-                loadOrders();
-            } else {
-                if (tabOrders) {
-                    tabOrders.classList.remove('active');
-                    tabOrders.style.background = 'none';
-                    tabOrders.style.color = 'var(--text-muted)';
-                }
-                if (tabCatalog) {
-                    tabCatalog.classList.add('active');
-                    tabCatalog.style.background = 'var(--gold)';
-                    tabCatalog.style.color = '#0A0E0C';
-                }
-                if (containerCatalog) containerCatalog.style.display = 'block';
-                if (containerOrders) containerOrders.style.display = 'none';
-            }
-        }
-
-        if (tabCatalog) tabCatalog.addEventListener('click', () => switchView('catalog'));
-        if (tabOrders) tabOrders.addEventListener('click', () => switchView('orders'));
-
-        function loadOrders() {
-            const tbody = document.getElementById('orders-rows-body');
-            if (tbody && cachedOrders.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="7" class="table-empty">Loading orders from database...</td></tr>`;
+                row.style.background = 'rgba(197, 168, 128, 0.15)';
+                setTimeout(() => {
+                    row.style.transition = 'background 1s ease';
+                    row.style.background = '';
+                }, 1000);
             }
 
-            const formData = new FormData();
-            formData.append('action', 'essenza_admin_get_orders');
-            formData.append('nonce', NONCE);
+            // =========================================================================
+            // 7. MULTI-ORIGIN ORDERS CONTROLLER & TAB SWITCHER
+            // =========================================================================
+            const tabCatalog = document.getElementById('view-tab-catalog');
+            const tabOrders = document.getElementById('view-tab-orders');
+            const containerCatalog = document.getElementById('view-catalog-container');
+            const containerOrders = document.getElementById('view-orders-container');
 
-            fetch(AJAX_URL, {
-                method: 'POST',
-                body: formData,
-            })
-            .then(r => r.json())
-            .then(res => {
-                if (!res.success) {
-                    showToast(res.data?.message || 'Failed to load orders.', 'error');
+            const fulfillmentModal = document.getElementById('fulfillment-modal');
+            const btnCloseFulfillment = document.getElementById('btn-close-fulfillment-modal');
+            const btnCancelFulfillment = document.getElementById('btn-cancel-fulfillment-modal');
+            const fulfillmentItemsList = document.getElementById('fulfillment-items-list');
+            const fulfillmentModalHeading = document.getElementById('fulfillment-modal-heading');
+            const fulfillmentModalSub = document.getElementById('fulfillment-modal-sub');
+            const fulfillmentInvoiceWrap = document.getElementById('fulfillment-invoice-link-wrap');
+
+            const filterOrderSearch = document.getElementById('filter-order-search');
+            const filterOrderStatus = document.getElementById('filter-order-status');
+            const btnRefreshOrders = document.getElementById('btn-refresh-orders');
+
+            let cachedOrders = [];
+            let itemStatusDefs = {
+                'in_stock': {
+                    label: 'In Stock & Allocated',
+                    color: '#0284c7',
+                    bg: '#e0f2fe'
+                },
+                'supplier_ordered': {
+                    label: 'Supplier Order Placed',
+                    color: '#6366f1',
+                    bg: '#e0e7ff'
+                },
+                'awaiting_import': {
+                    label: 'Awaiting Sea Freight Import',
+                    color: '#d97706',
+                    bg: '#fef3c7'
+                },
+                'in_transit': {
+                    label: 'In Transit to Customer',
+                    color: '#0d9488',
+                    bg: '#ccfbf1'
+                },
+                'ready_for_white_glove': {
+                    label: 'White Glove Scheduled',
+                    color: '#b45309',
+                    bg: '#fef3c7'
+                },
+                'delivered': {
+                    label: 'Delivered',
+                    color: '#16a34a',
+                    bg: '#dcfce7'
+                },
+            };
+
+            function switchView(view) {
+                if (view === 'orders') {
+                    if (tabCatalog) {
+                        tabCatalog.classList.remove('active');
+                        tabCatalog.style.background = 'none';
+                        tabCatalog.style.color = 'var(--text-muted)';
+                    }
+                    if (tabOrders) {
+                        tabOrders.classList.add('active');
+                        tabOrders.style.background = 'var(--gold)';
+                        tabOrders.style.color = '#0A0E0C';
+                    }
+                    if (containerCatalog) containerCatalog.style.display = 'none';
+                    if (containerOrders) containerOrders.style.display = 'block';
+                    loadOrders();
+                } else {
+                    if (tabOrders) {
+                        tabOrders.classList.remove('active');
+                        tabOrders.style.background = 'none';
+                        tabOrders.style.color = 'var(--text-muted)';
+                    }
+                    if (tabCatalog) {
+                        tabCatalog.classList.add('active');
+                        tabCatalog.style.background = 'var(--gold)';
+                        tabCatalog.style.color = '#0A0E0C';
+                    }
+                    if (containerCatalog) containerCatalog.style.display = 'block';
+                    if (containerOrders) containerOrders.style.display = 'none';
+                }
+            }
+
+            if (tabCatalog) tabCatalog.addEventListener('click', () => switchView('catalog'));
+            if (tabOrders) tabOrders.addEventListener('click', () => switchView('orders'));
+
+            function loadOrders() {
+                const tbody = document.getElementById('orders-rows-body');
+                if (tbody && cachedOrders.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="7" class="table-empty">Loading orders from database...</td></tr>`;
+                }
+
+                const formData = new FormData();
+                formData.append('action', 'essenza_admin_get_orders');
+                formData.append('nonce', NONCE);
+
+                fetch(AJAX_URL, {
+                        method: 'POST',
+                        body: formData,
+                    })
+                    .then(r => r.json())
+                    .then(res => {
+                        if (!res.success) {
+                            showToast(res.data?.message || 'Failed to load orders.', 'error');
+                            return;
+                        }
+                        cachedOrders = res.data.orders || [];
+                        if (res.data.item_statuses) {
+                            itemStatusDefs = res.data.item_statuses;
+                        }
+
+                        // Update metrics
+                        const m = res.data.metrics || {};
+                        const elTotal = document.getElementById('order-metric-total');
+                        const elPartial = document.getElementById('order-metric-partial');
+                        const elImport = document.getElementById('order-metric-import');
+                        const elDelivered = document.getElementById('order-metric-delivered');
+                        if (elTotal) elTotal.textContent = m.total || cachedOrders.length;
+                        if (elPartial) elPartial.textContent = m.partial_dispatch || 0;
+                        if (elImport) elImport.textContent = m.awaiting_import || 0;
+                        if (elDelivered) elDelivered.textContent = m.delivered || 0;
+
+                        renderOrdersTable();
+                    })
+                    .catch(err => {
+                        console.error(err);
+                        showToast('Network error while loading orders.', 'error');
+                    });
+            }
+
+            function renderOrdersTable() {
+                const tbody = document.getElementById('orders-rows-body');
+                if (!tbody) return;
+
+                const q = (filterOrderSearch ? filterOrderSearch.value : '').trim().toLowerCase();
+                const statusFilter = (filterOrderStatus ? filterOrderStatus.value : '').toLowerCase();
+
+                const filtered = cachedOrders.filter(o => {
+                    const matchQ = !q ||
+                        String(o.order_number).toLowerCase().includes(q) ||
+                        String(o.customer_name).toLowerCase().includes(q) ||
+                        String(o.email).toLowerCase().includes(q);
+
+                    const matchStatus = !statusFilter || String(o.status).toLowerCase() === statusFilter;
+                    return matchQ && matchStatus;
+                });
+
+                if (filtered.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="7" class="table-empty">No orders found matching filters.</td></tr>`;
                     return;
                 }
-                cachedOrders = res.data.orders || [];
-                if (res.data.item_statuses) {
-                    itemStatusDefs = res.data.item_statuses;
-                }
 
-                // Update metrics
-                const m = res.data.metrics || {};
-                const elTotal = document.getElementById('order-metric-total');
-                const elPartial = document.getElementById('order-metric-partial');
-                const elImport = document.getElementById('order-metric-import');
-                const elDelivered = document.getElementById('order-metric-delivered');
-                if (elTotal) elTotal.textContent = m.total || cachedOrders.length;
-                if (elPartial) elPartial.textContent = m.partial_dispatch || 0;
-                if (elImport) elImport.textContent = m.awaiting_import || 0;
-                if (elDelivered) elDelivered.textContent = m.delivered || 0;
-
-                renderOrdersTable();
-            })
-            .catch(err => {
-                console.error(err);
-                showToast('Network error while loading orders.', 'error');
-            });
-        }
-
-        function renderOrdersTable() {
-            const tbody = document.getElementById('orders-rows-body');
-            if (!tbody) return;
-
-            const q = (filterOrderSearch ? filterOrderSearch.value : '').trim().toLowerCase();
-            const statusFilter = (filterOrderStatus ? filterOrderStatus.value : '').toLowerCase();
-
-            const filtered = cachedOrders.filter(o => {
-                const matchQ = !q ||
-                    String(o.order_number).toLowerCase().includes(q) ||
-                    String(o.customer_name).toLowerCase().includes(q) ||
-                    String(o.email).toLowerCase().includes(q);
-
-                const matchStatus = !statusFilter || String(o.status).toLowerCase() === statusFilter;
-                return matchQ && matchStatus;
-            });
-
-            if (filtered.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="7" class="table-empty">No orders found matching filters.</td></tr>`;
-                return;
-            }
-
-            tbody.innerHTML = filtered.map(o => `
+                tbody.innerHTML = filtered.map(o => `
                 <tr data-order-id="${o.id}">
                     <td>
                         <strong style="color:var(--gold);font-family:monospace;font-size:14px;">#${escapeHtml(o.order_number)}</strong>
@@ -2630,7 +2789,7 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
                     </td>
                     <td>${o.origins_html || '<span style="color:var(--text-muted);font-size:12px;">Standard</span>'}</td>
                     <td>
-                        <span class="badge badge-status-publish">${escapeHtml(o.status_name)}</span>
+                        <span class="badge ${o.status === 'cancelled' || o.status === 'failed' || o.status === 'refunded' ? 'badge-status-draft' : 'badge-status-publish'}">${escapeHtml(o.status_name)}</span>
                     </td>
                     <td style="text-align:right;">
                         <button type="button" class="btn-action-edit btn-manage-fulfillment" data-order-id="${o.id}">
@@ -2640,46 +2799,54 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
                 </tr>
             `).join('');
 
-            // Wire manage buttons
-            tbody.querySelectorAll('.btn-manage-fulfillment').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    const orderId = parseInt(btn.dataset.orderId);
-                    openFulfillmentModal(orderId);
+                // Wire manage buttons
+                tbody.querySelectorAll('.btn-manage-fulfillment').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const orderId = parseInt(btn.dataset.orderId);
+                        openFulfillmentModal(orderId);
+                    });
                 });
-            });
-        }
+            }
 
-        if (filterOrderSearch) filterOrderSearch.addEventListener('input', renderOrdersTable);
-        if (filterOrderStatus) filterOrderStatus.addEventListener('change', renderOrdersTable);
-        if (btnRefreshOrders) btnRefreshOrders.addEventListener('click', loadOrders);
+            if (filterOrderSearch) filterOrderSearch.addEventListener('input', renderOrdersTable);
+            if (filterOrderStatus) filterOrderStatus.addEventListener('change', renderOrdersTable);
+            if (btnRefreshOrders) btnRefreshOrders.addEventListener('click', loadOrders);
 
-        // Open Fulfillment Modal
-        function openFulfillmentModal(orderId) {
-            const order = cachedOrders.find(o => o.id === orderId);
-            if (!order) return;
+            let activeFulfillmentOrderId = 0;
 
-            fulfillmentModalHeading.textContent = `Order #${order.order_number} Split Fulfillment`;
-            fulfillmentModalSub.innerHTML = `Client: <strong>${escapeHtml(order.customer_name)}</strong> &bull; Total: <strong>${order.total} AUD</strong> &bull; ${escapeHtml(order.date)}`;
+            // Open Fulfillment Modal
+            function openFulfillmentModal(orderId) {
+                const order = cachedOrders.find(o => o.id === orderId);
+                if (!order) return;
 
-            // Master invoice link
-            fulfillmentInvoiceWrap.innerHTML = `
-                <a href="<?php echo esc_url( home_url( '/' ) ); ?>?essenza_action=tax_invoice&order_id=${order.id}&_wpnonce=${INVOICE_NONCE}" target="_blank" class="btn-link-store" style="font-size:12px;display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border:1px solid var(--border);border-radius:4px;">
+                activeFulfillmentOrderId = order.id;
+                const masterSel = document.getElementById('fulfillment-master-status');
+                if (masterSel) {
+                    masterSel.value = order.status || 'processing';
+                }
+
+                fulfillmentModalHeading.textContent = `Order #${order.order_number} Split Fulfillment`;
+                fulfillmentModalSub.innerHTML = `Client: <strong>${escapeHtml(order.customer_name)}</strong> &bull; Total: <strong>${order.total} AUD</strong> &bull; ${escapeHtml(order.date)}`;
+
+                // Master invoice link
+                fulfillmentInvoiceWrap.innerHTML = `
+                <a href="<?php echo esc_url(home_url('/')); ?>?essenza_action=tax_invoice&order_id=${order.id}&_wpnonce=${INVOICE_NONCE}" target="_blank" class="btn-link-store" style="font-size:12px;display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border:1px solid var(--border);border-radius:4px;">
                     <span>Master Tax Invoice (ABN) ↗</span>
                 </a>
             `;
 
-            // Populate Line Items
-            if (!order.items || order.items.length === 0) {
-                fulfillmentItemsList.innerHTML = `<div style="color:var(--text-muted);text-align:center;padding:24px;">No physical line items in this order.</div>`;
-            } else {
-                fulfillmentItemsList.innerHTML = order.items.map(item => {
-                    const statusOptions = Object.keys(itemStatusDefs).map(key => {
-                        const def = itemStatusDefs[key];
-                        const sel = item.status === key ? 'selected' : '';
-                        return `<option value="${key}" ${sel}>${escapeHtml(def.label)}</option>`;
-                    }).join('');
+                // Populate Line Items
+                if (!order.items || order.items.length === 0) {
+                    fulfillmentItemsList.innerHTML = `<div style="color:var(--text-muted);text-align:center;padding:24px;">No physical line items in this order.</div>`;
+                } else {
+                    fulfillmentItemsList.innerHTML = order.items.map(item => {
+                        const statusOptions = Object.keys(itemStatusDefs).map(key => {
+                            const def = itemStatusDefs[key];
+                            const sel = item.status === key ? 'selected' : '';
+                            return `<option value="${key}" ${sel}>${escapeHtml(def.label)}</option>`;
+                        }).join('');
 
-                    return `
+                        return `
                         <div class="line-item-fulfillment-card" id="item-card-${item.item_id}">
                             <div class="item-card-header">
                                 <div>
@@ -2719,95 +2886,142 @@ $logout_nonce = wp_create_nonce( 'essenza_admin_logout' );
                             </div>
                         </div>
                     `;
-                }).join('');
+                    }).join('');
 
-                // Wire save buttons
-                fulfillmentItemsList.querySelectorAll('.btn-save-line-item').forEach(btn => {
-                    btn.addEventListener('click', () => {
-                        const ordId = parseInt(btn.dataset.orderId);
-                        const itmId = parseInt(btn.dataset.itemId);
-                        saveLineItemFulfillment(ordId, itmId, btn);
+                    // Wire save buttons
+                    fulfillmentItemsList.querySelectorAll('.btn-save-line-item').forEach(btn => {
+                        btn.addEventListener('click', () => {
+                            const ordId = parseInt(btn.dataset.orderId);
+                            const itmId = parseInt(btn.dataset.itemId);
+                            saveLineItemFulfillment(ordId, itmId, btn);
+                        });
                     });
+                }
+
+                fulfillmentModal.classList.add('open');
+            }
+
+            function closeFulfillmentModal() {
+                fulfillmentModal.classList.remove('open');
+            }
+
+            if (btnCloseFulfillment) btnCloseFulfillment.addEventListener('click', closeFulfillmentModal);
+            if (btnCancelFulfillment) btnCancelFulfillment.addEventListener('click', closeFulfillmentModal);
+
+            function saveLineItemFulfillment(orderId, itemId, btn) {
+                const card = document.getElementById(`item-card-${itemId}`);
+                if (!card) return;
+
+                const statusSel = card.querySelector(`.item-field-status`);
+                const carrierInput = card.querySelector(`.item-field-carrier`);
+                const trackingInput = card.querySelector(`.item-field-tracking`);
+                const notifyCheckbox = card.querySelector(`.item-field-notify`);
+
+                btn.disabled = true;
+                const originalText = btn.innerHTML;
+                btn.innerHTML = `<span>Saving...</span>`;
+
+                const formData = new FormData();
+                formData.append('action', 'essenza_admin_update_order_item_fulfillment');
+                formData.append('nonce', NONCE);
+                formData.append('order_id', orderId);
+                formData.append('item_id', itemId);
+                formData.append('status', statusSel ? statusSel.value : 'in_stock');
+                formData.append('carrier', carrierInput ? carrierInput.value.trim() : '');
+                formData.append('tracking', trackingInput ? trackingInput.value.trim() : '');
+                if (notifyCheckbox && notifyCheckbox.checked) {
+                    formData.append('notify_customer', '1');
+                }
+
+                fetch(AJAX_URL, {
+                        method: 'POST',
+                        body: formData,
+                    })
+                    .then(r => r.json())
+                    .then(res => {
+                        btn.disabled = false;
+                        btn.innerHTML = originalText;
+
+                        if (!res.success) {
+                            showToast(res.data?.message || 'Error updating line item.', 'error');
+                            return;
+                        }
+
+                        showToast(res.data.message || 'Line item updated successfully.');
+
+                        // Update cached order
+                        if (res.data.order) {
+                            const idx = cachedOrders.findIndex(o => o.id === orderId);
+                            if (idx !== -1) {
+                                cachedOrders[idx] = res.data.order;
+                            }
+                            const masterSel = document.getElementById('fulfillment-master-status');
+                            if (masterSel && res.data.order.status) {
+                                masterSel.value = res.data.order.status;
+                            }
+                            renderOrdersTable();
+                        }
+
+                        // Highlight card
+                        card.style.borderColor = 'var(--gold)';
+                        card.style.background = 'rgba(197, 168, 128, 0.08)';
+                        setTimeout(() => {
+                            card.style.borderColor = '';
+                            card.style.background = '';
+                        }, 1200);
+                    })
+                    .catch(err => {
+                        console.error(err);
+                        btn.disabled = false;
+                        btn.innerHTML = originalText;
+                        showToast('Network error while updating line item.', 'error');
+                    });
+            }
+
+            // Direct Master Order Status Update
+            const btnSaveMasterStatus = document.getElementById('btn-save-master-status');
+            if (btnSaveMasterStatus) {
+                btnSaveMasterStatus.addEventListener('click', () => {
+                    if (!activeFulfillmentOrderId) return;
+                    const masterSel = document.getElementById('fulfillment-master-status');
+                    const statusVal = masterSel ? masterSel.value : 'processing';
+
+                    btnSaveMasterStatus.disabled = true;
+                    const origHtml = btnSaveMasterStatus.innerHTML;
+                    btnSaveMasterStatus.innerHTML = '<span>Saving...</span>';
+
+                    const formData = new FormData();
+                    formData.append('action', 'essenza_admin_update_order_status');
+                    formData.append('nonce', NONCE);
+                    formData.append('order_id', activeFulfillmentOrderId);
+                    formData.append('status', statusVal);
+
+                    fetch(AJAX_URL, { method: 'POST', body: formData })
+                        .then(r => r.json())
+                        .then(res => {
+                            btnSaveMasterStatus.disabled = false;
+                            btnSaveMasterStatus.innerHTML = origHtml;
+                            if (!res.success) {
+                                showToast(res.data?.message || 'Error updating master order status.', 'error');
+                                return;
+                            }
+                            showToast(res.data.message || 'Master status updated.');
+                            if (res.data.order) {
+                                const idx = cachedOrders.findIndex(o => o.id === activeFulfillmentOrderId);
+                                if (idx !== -1) cachedOrders[idx] = res.data.order;
+                                renderOrdersTable();
+                            }
+                        })
+                        .catch(() => {
+                            btnSaveMasterStatus.disabled = false;
+                            btnSaveMasterStatus.innerHTML = origHtml;
+                            showToast('Network error while updating master status.', 'error');
+                        });
                 });
             }
 
-            fulfillmentModal.classList.add('open');
-        }
-
-        function closeFulfillmentModal() {
-            fulfillmentModal.classList.remove('open');
-        }
-
-        if (btnCloseFulfillment) btnCloseFulfillment.addEventListener('click', closeFulfillmentModal);
-        if (btnCancelFulfillment) btnCancelFulfillment.addEventListener('click', closeFulfillmentModal);
-
-        function saveLineItemFulfillment(orderId, itemId, btn) {
-            const card = document.getElementById(`item-card-${itemId}`);
-            if (!card) return;
-
-            const statusSel = card.querySelector(`.item-field-status`);
-            const carrierInput = card.querySelector(`.item-field-carrier`);
-            const trackingInput = card.querySelector(`.item-field-tracking`);
-            const notifyCheckbox = card.querySelector(`.item-field-notify`);
-
-            btn.disabled = true;
-            const originalText = btn.innerHTML;
-            btn.innerHTML = `<span>Saving...</span>`;
-
-            const formData = new FormData();
-            formData.append('action', 'essenza_admin_update_order_item_fulfillment');
-            formData.append('nonce', NONCE);
-            formData.append('order_id', orderId);
-            formData.append('item_id', itemId);
-            formData.append('status', statusSel ? statusSel.value : 'in_stock');
-            formData.append('carrier', carrierInput ? carrierInput.value.trim() : '');
-            formData.append('tracking', trackingInput ? trackingInput.value.trim() : '');
-            if (notifyCheckbox && notifyCheckbox.checked) {
-                formData.append('notify_customer', '1');
-            }
-
-            fetch(AJAX_URL, {
-                method: 'POST',
-                body: formData,
-            })
-            .then(r => r.json())
-            .then(res => {
-                btn.disabled = false;
-                btn.innerHTML = originalText;
-
-                if (!res.success) {
-                    showToast(res.data?.message || 'Error updating line item.', 'error');
-                    return;
-                }
-
-                showToast(res.data.message || 'Line item updated successfully.');
-
-                // Update cached order
-                if (res.data.order) {
-                    const idx = cachedOrders.findIndex(o => o.id === orderId);
-                    if (idx !== -1) {
-                        cachedOrders[idx] = res.data.order;
-                    }
-                    renderOrdersTable();
-                }
-
-                // Highlight card
-                card.style.borderColor = 'var(--gold)';
-                card.style.background = 'rgba(197, 168, 128, 0.08)';
-                setTimeout(() => {
-                    card.style.borderColor = '';
-                    card.style.background = '';
-                }, 1200);
-            })
-            .catch(err => {
-                console.error(err);
-                btn.disabled = false;
-                btn.innerHTML = originalText;
-                showToast('Network error while updating line item.', 'error');
-            });
-        }
-
-    })();
+        })();
     </script>
 </body>
+
 </html>
