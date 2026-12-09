@@ -108,12 +108,37 @@ if ( 'outofstock' === $stock_status || 'onbackorder' === $stock_status || 'overs
 
     <!-- Product Info Container (Vertically Stacked Details) -->
     <div class="product-info essenza-card-body">
+        <?php
+        $card_sku   = $product->get_sku();
+        $card_terms = get_the_terms( $product_id, 'product_cat' );
+        $card_cat   = '';
+        if ( ! is_wp_error( $card_terms ) && ! empty( $card_terms ) ) {
+            foreach ( $card_terms as $ct ) {
+                if ( 'office-furniture' !== $ct->slug && 'uncategorized' !== $ct->slug ) {
+                    $card_cat = $ct->name;
+                    break;
+                }
+            }
+            if ( '' === $card_cat ) {
+                $card_cat = $card_terms[0]->name;
+            }
+        }
+        ?>
+        <div class="essenza-card-meta">
+            <?php if ( $card_cat ) : ?>
+                <span class="essenza-card-cat"><?php echo esc_html( $card_cat ); ?></span>
+            <?php endif; ?>
+            <?php if ( $card_sku ) : ?>
+                <span class="essenza-card-sku"><?php echo esc_html( $card_sku ); ?></span>
+            <?php endif; ?>
+        </div>
+
         <h3 class="product-title essenza-card-title">
             <a href="<?php echo esc_url( $permalink ); ?>"><?php echo esc_html( $title ); ?></a>
         </h3>
         
         <div class="product-price essenza-card-price">
-            <?php echo wp_kses_post( $price_html ); ?>
+            <?php echo $price_html ? wp_kses_post( $price_html ) : '<span class="essenza-price-poa">' . esc_html__( 'Request Quote', 'essenza-theme' ) . '</span>'; ?>
         </div>
 
         <div class="product-dispatch essenza-card-lead-preview">

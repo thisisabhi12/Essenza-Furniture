@@ -59,8 +59,8 @@ class Essenza_Admin_Dashboard
             return false;
         }
 
-        return current_user_can( 'manage_woocommerce' ) ||
-               current_user_can( 'administrator' );
+        return current_user_can('manage_woocommerce') ||
+            current_user_can('administrator');
     }
 
     /**
@@ -282,11 +282,11 @@ class Essenza_Admin_Dashboard
         }
 
         if ($product_id > 0) {
-            if ( 'product' !== get_post_type( $product_id ) || ! current_user_can( 'edit_post', $product_id ) ) {
-                wp_send_json_error( [ 'message' => __( 'Unauthorized: You do not have permission to edit this product.', 'essenza-theme' ) ], 403 );
+            if ('product' !== get_post_type($product_id) || ! current_user_can('edit_post', $product_id)) {
+                wp_send_json_error(['message' => __('Unauthorized: You do not have permission to edit this product.', 'essenza-theme')], 403);
             }
-            if ( 'publish' === $status && 'publish' !== get_post_status( $product_id ) && ! current_user_can( 'publish_products' ) ) {
-                wp_send_json_error( [ 'message' => __( 'Unauthorized: You do not have permission to publish products.', 'essenza-theme' ) ], 403 );
+            if ('publish' === $status && 'publish' !== get_post_status($product_id) && ! current_user_can('publish_products')) {
+                wp_send_json_error(['message' => __('Unauthorized: You do not have permission to publish products.', 'essenza-theme')], 403);
             }
             $post_data['ID'] = $product_id;
             $updated_id = wp_update_post($post_data, true);
@@ -294,11 +294,11 @@ class Essenza_Admin_Dashboard
                 wp_send_json_error(['message' => $updated_id->get_error_message()]);
             }
         } else {
-            if ( ! current_user_can( 'edit_products' ) ) {
-                wp_send_json_error( [ 'message' => __( 'Unauthorized: You do not have permission to create products.', 'essenza-theme' ) ], 403 );
+            if (! current_user_can('edit_products')) {
+                wp_send_json_error(['message' => __('Unauthorized: You do not have permission to create products.', 'essenza-theme')], 403);
             }
-            if ( 'publish' === $status && ! current_user_can( 'publish_products' ) ) {
-                wp_send_json_error( [ 'message' => __( 'Unauthorized: You do not have permission to publish products.', 'essenza-theme' ) ], 403 );
+            if ('publish' === $status && ! current_user_can('publish_products')) {
+                wp_send_json_error(['message' => __('Unauthorized: You do not have permission to publish products.', 'essenza-theme')], 403);
             }
             $product_id = wp_insert_post($post_data, true);
             if (is_wp_error($product_id)) {
@@ -476,8 +476,8 @@ class Essenza_Admin_Dashboard
             wp_send_json_error(['message' => __('Invalid product ID.', 'essenza-theme')]);
         }
 
-        if ( ! current_user_can( 'delete_post', $product_id ) ) {
-            wp_send_json_error( [ 'message' => __( 'Unauthorized: You do not have permission to delete this product.', 'essenza-theme' ) ], 403 );
+        if (! current_user_can('delete_post', $product_id)) {
+            wp_send_json_error(['message' => __('Unauthorized: You do not have permission to delete this product.', 'essenza-theme')], 403);
         }
 
         $deleted = wp_delete_post($product_id, true);
@@ -498,19 +498,19 @@ class Essenza_Admin_Dashboard
     {
         check_ajax_referer('essenza_admin_nonce', 'security');
 
-        if ( ! self::is_admin_authorized() || ! current_user_can( 'manage_product_terms' ) ) {
-            wp_send_json_error( [ 'message' => __( 'Unauthorized.', 'essenza-theme' ) ], 403 );
+        if (! self::is_admin_authorized() || ! current_user_can('manage_product_terms')) {
+            wp_send_json_error(['message' => __('Unauthorized.', 'essenza-theme')], 403);
         }
 
-        $product_id = isset( $_POST['product_id'] ) ? absint( $_POST['product_id'] ) : 0;
-        if ( ! $product_id || 'product' !== get_post_type( $product_id ) || ! current_user_can( 'edit_post', $product_id ) ) {
-            wp_send_json_error( [ 'message' => __( 'Unauthorized: You cannot edit this product.', 'essenza-theme' ) ], 403 );
+        $product_id = isset($_POST['product_id']) ? absint($_POST['product_id']) : 0;
+        if (! $product_id || 'product' !== get_post_type($product_id) || ! current_user_can('edit_post', $product_id)) {
+            wp_send_json_error(['message' => __('Unauthorized: You cannot edit this product.', 'essenza-theme')], 403);
         }
 
-        $current    = get_post_status( $product_id );
-        $new_status = ( 'publish' === $current ) ? 'draft' : 'publish';
-        if ( 'publish' === $new_status && ! current_user_can( 'publish_products' ) ) {
-            wp_send_json_error( [ 'message' => __( 'Unauthorized: You cannot publish products.', 'essenza-theme' ) ], 403 );
+        $current    = get_post_status($product_id);
+        $new_status = ('publish' === $current) ? 'draft' : 'publish';
+        if ('publish' === $new_status && ! current_user_can('publish_products')) {
+            wp_send_json_error(['message' => __('Unauthorized: You cannot publish products.', 'essenza-theme')], 403);
         }
 
         wp_update_post([
@@ -534,15 +534,15 @@ class Essenza_Admin_Dashboard
     {
         check_ajax_referer('essenza_admin_nonce', 'security');
 
-        if ( ! self::is_admin_authorized() || ! current_user_can( 'manage_product_terms' ) ) {
-            wp_send_json_error( [ 'message' => __( 'Unauthorized.', 'essenza-theme' ) ], 403 );
+        if (! self::is_admin_authorized() || ! current_user_can('manage_product_terms')) {
+            wp_send_json_error(['message' => __('Unauthorized.', 'essenza-theme')], 403);
         }
 
-        $product_id = isset( $_POST['product_id'] ) ? absint( $_POST['product_id'] ) : 0;
-        if ( ! $product_id || 'product' !== get_post_type( $product_id ) || ! current_user_can( 'edit_post', $product_id ) ) {
-            wp_send_json_error( [ 'message' => __( 'Unauthorized.', 'essenza-theme' ) ], 403 );
+        $product_id = isset($_POST['product_id']) ? absint($_POST['product_id']) : 0;
+        if (! $product_id || 'product' !== get_post_type($product_id) || ! current_user_can('edit_post', $product_id)) {
+            wp_send_json_error(['message' => __('Unauthorized.', 'essenza-theme')], 403);
         }
-        $product    = wc_get_product( $product_id );
+        $product    = wc_get_product($product_id);
 
         if (! $product) {
             wp_send_json_error(['message' => __('Product not found.', 'essenza-theme')]);
@@ -567,8 +567,8 @@ class Essenza_Admin_Dashboard
     {
         check_ajax_referer('essenza_admin_nonce', 'security');
 
-        if ( ! self::is_admin_authorized() || ! current_user_can( 'manage_product_terms' ) ) {
-            wp_send_json_error( [ 'message' => __( 'Unauthorized.', 'essenza-theme' ) ], 403 );
+        if (! self::is_admin_authorized() || ! current_user_can('manage_product_terms')) {
+            wp_send_json_error(['message' => __('Unauthorized.', 'essenza-theme')], 403);
         }
 
         $name = sanitize_text_field(wp_unslash($_POST['cat_name'] ?? ''));
@@ -595,15 +595,15 @@ class Essenza_Admin_Dashboard
     {
         check_ajax_referer('essenza_admin_nonce', 'security');
 
-        if ( ! self::is_admin_authorized() || ! current_user_can( 'manage_product_terms' ) ) {
-            wp_send_json_error( [ 'message' => __( 'Unauthorized.', 'essenza-theme' ) ], 403 );
+        if (! self::is_admin_authorized() || ! current_user_can('manage_product_terms')) {
+            wp_send_json_error(['message' => __('Unauthorized.', 'essenza-theme')], 403);
         }
 
-        $product_id = isset( $_GET['product_id'] ) ? absint( $_GET['product_id'] ) : 0;
-        if ( ! $product_id || ! current_user_can( 'edit_post', $product_id ) ) {
-            wp_send_json_error( [ 'message' => __( 'Unauthorized.', 'essenza-theme' ) ], 403 );
+        $product_id = isset($_GET['product_id']) ? absint($_GET['product_id']) : 0;
+        if (! $product_id || ! current_user_can('edit_post', $product_id)) {
+            wp_send_json_error(['message' => __('Unauthorized.', 'essenza-theme')], 403);
         }
-        $product    = wc_get_product( $product_id );
+        $product    = wc_get_product($product_id);
 
         if (! $product) {
             wp_send_json_error(['message' => __('Product not found.', 'essenza-theme')]);
@@ -867,8 +867,8 @@ class Essenza_Admin_Dashboard
         $order->update_meta_data('_essenza_shipments', $shipments);
 
         // Automatically sync master order status using the shared Essenza_Fulfillment_Core rule
-        if ( class_exists( 'Essenza_Fulfillment_Core' ) ) {
-            Essenza_Fulfillment_Core::sync_master_order_status( $order, $shipments );
+        if (class_exists('Essenza_Fulfillment_Core')) {
+            Essenza_Fulfillment_Core::sync_master_order_status($order, $shipments);
         }
 
         $email_notice = '';

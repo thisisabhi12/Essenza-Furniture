@@ -110,10 +110,17 @@ get_header(); ?>
                 'posts_per_page' => 4,
                 'post_status'    => 'publish',
                 'tax_query'      => [
+                    'relation' => 'AND',
                     [
                         'taxonomy' => 'product_cat',
                         'field'    => 'slug',
                         'terms'    => [ 'living', 'modular-seating', 'sofas', 'lounge' ],
+                    ],
+                    [
+                        'taxonomy' => 'product_cat',
+                        'field'    => 'slug',
+                        'terms'    => [ 'office-furniture' ],
+                        'operator' => 'NOT IN',
                     ],
                 ],
             ] );
@@ -163,10 +170,17 @@ get_header(); ?>
                 'posts_per_page' => 4,
                 'post_status'    => 'publish',
                 'tax_query'      => [
+                    'relation' => 'AND',
                     [
                         'taxonomy' => 'product_cat',
                         'field'    => 'slug',
-                        'terms'    => [ 'dining', 'dining-tables', 'dining-chairs', 'tables' ],
+                        'terms'    => [ 'dining', 'dining-tables', 'dining-chairs' ],
+                    ],
+                    [
+                        'taxonomy' => 'product_cat',
+                        'field'    => 'slug',
+                        'terms'    => [ 'office-furniture' ],
+                        'operator' => 'NOT IN',
                     ],
                 ],
             ] );
@@ -216,10 +230,17 @@ get_header(); ?>
                 'posts_per_page' => 4,
                 'post_status'    => 'publish',
                 'tax_query'      => [
+                    'relation' => 'AND',
                     [
                         'taxonomy' => 'product_cat',
                         'field'    => 'slug',
                         'terms'    => [ 'bedroom', 'beds', 'bedside-tables' ],
+                    ],
+                    [
+                        'taxonomy' => 'product_cat',
+                        'field'    => 'slug',
+                        'terms'    => [ 'office-furniture' ],
+                        'operator' => 'NOT IN',
                     ],
                 ],
             ] );

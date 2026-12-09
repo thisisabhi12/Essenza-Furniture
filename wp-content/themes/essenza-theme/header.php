@@ -32,10 +32,49 @@
             </div>
 
             <!-- Primary Luxury Navigation -->
+            <?php
+            $office_cat_link = essenza_product_cat_url( 'office-furniture' );
+            $is_office_active = function_exists( 'is_product_category' ) && is_product_category( 'office-furniture' );
+            $office_columns = essenza_get_office_furniture_menu_columns();
+            ?>
             <nav class="essenza-nav" aria-label="<?php esc_attr_e('Primary Menu', 'essenza-theme'); ?>">
                 <a href="<?php echo esc_url(wc_get_page_permalink('shop')); ?>">All Furniture</a>
                 <a href="<?php echo esc_url(home_url('/#living')); ?>">Living</a>
                 <a href="<?php echo esc_url(home_url('/#dining')); ?>">Dining</a>
+                <div class="essenza-mega-item" id="essenza-office-mega-item">
+                    <a href="<?php echo esc_url($office_cat_link); ?>"
+                       class="essenza-mega-trigger<?php echo $is_office_active ? ' current-menu-item' : ''; ?>"
+                       aria-expanded="false"
+                       aria-controls="essenza-office-mega-menu">
+                        Office Furniture
+                    </a>
+                    <div class="essenza-mega-menu" id="essenza-office-mega-menu" role="region" aria-label="<?php esc_attr_e('Office Furniture Categories', 'essenza-theme'); ?>">
+                        <div class="essenza-mega-inner essenza-container">
+                            <div class="essenza-mega-grid">
+                                <?php foreach ( $office_columns as $col_groups ) : ?>
+                                    <div class="essenza-mega-col">
+                                        <?php foreach ( $col_groups as $group ) : ?>
+                                            <div class="essenza-mega-group">
+                                                <a href="<?php echo esc_url( essenza_product_cat_url( $group['slug'] ) ); ?>" class="essenza-mega-group-title">
+                                                    <?php echo esc_html( $group['label'] ); ?>
+                                                </a>
+                                                <ul class="essenza-mega-list">
+                                                    <?php foreach ( $group['items'] as $sub ) : ?>
+                                                        <li>
+                                                            <a href="<?php echo esc_url( essenza_product_cat_url( $sub['slug'] ) ); ?>">
+                                                                <?php echo esc_html( $sub['label'] ); ?>
+                                                            </a>
+                                                        </li>
+                                                    <?php endforeach; ?>
+                                                </ul>
+                                            </div>
+                                        <?php endforeach; ?>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    </div>
+                </div>
                 <a href="<?php echo esc_url(home_url('/#bespoke')); ?>">Bespoke Orders</a>
                 <a href="<?php echo esc_url(home_url('/#sourcing')); ?>">Sourcing Model</a>
             </nav>
@@ -85,6 +124,30 @@
             <a href="<?php echo esc_url(wc_get_page_permalink('shop')); ?>">All Furniture</a>
             <a href="<?php echo esc_url(home_url('/#living')); ?>">Living</a>
             <a href="<?php echo esc_url(home_url('/#dining')); ?>">Dining</a>
+            <div class="essenza-mobile-accordion">
+                <div class="essenza-mobile-acc-row">
+                    <a href="<?php echo esc_url($office_cat_link); ?>"<?php echo $is_office_active ? ' class="current-menu-item"' : ''; ?>>Office Furniture</a>
+                    <button type="button" class="essenza-mobile-acc-toggle" id="essenza-mobile-office-toggle" aria-expanded="false" aria-controls="essenza-mobile-office-panel" aria-label="<?php esc_attr_e('Toggle Office Furniture Categories', 'essenza-theme'); ?>">+</button>
+                </div>
+                <div class="essenza-mobile-acc-panel" id="essenza-mobile-office-panel" hidden>
+                    <?php foreach ( $office_columns as $col_groups ) : ?>
+                        <?php foreach ( $col_groups as $group ) : ?>
+                            <div class="essenza-mobile-acc-group">
+                                <a href="<?php echo esc_url( essenza_product_cat_url( $group['slug'] ) ); ?>" class="essenza-mobile-acc-group-title">
+                                    <?php echo esc_html( $group['label'] ); ?>
+                                </a>
+                                <div class="essenza-mobile-acc-links">
+                                    <?php foreach ( $group['items'] as $sub ) : ?>
+                                        <a href="<?php echo esc_url( essenza_product_cat_url( $sub['slug'] ) ); ?>">
+                                            <?php echo esc_html( $sub['label'] ); ?>
+                                        </a>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    <?php endforeach; ?>
+                </div>
+            </div>
             <a href="<?php echo esc_url(home_url('/#bespoke')); ?>">Bespoke Orders</a>
             <a href="<?php echo esc_url(home_url('/#sourcing')); ?>">Sourcing Model</a>
             <a href="<?php echo esc_url(wc_get_page_permalink('myaccount')); ?>">My Account</a>
@@ -126,6 +189,43 @@
                 closeMobileMenu();
             }
         });
+
+        var officeToggle = document.getElementById('essenza-mobile-office-toggle');
+        var officePanel  = document.getElementById('essenza-mobile-office-panel');
+        if (officeToggle && officePanel) {
+            officeToggle.addEventListener('click', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                var expanded = officeToggle.getAttribute('aria-expanded') === 'true';
+                officeToggle.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+                officeToggle.textContent = expanded ? '+' : '−';
+                officePanel.hidden = expanded;
+            });
+        }
+
+        var megaItem    = document.getElementById('essenza-office-mega-item');
+        var megaTrigger = megaItem ? megaItem.querySelector('.essenza-mega-trigger') : null;
+        if (megaItem && megaTrigger) {
+            megaTrigger.addEventListener('click', function(e) {
+                if (window.innerWidth > 992 && !megaItem.classList.contains('is-open')) {
+                    e.preventDefault();
+                    megaItem.classList.add('is-open');
+                    megaTrigger.setAttribute('aria-expanded', 'true');
+                }
+            });
+            document.addEventListener('click', function(e) {
+                if (!megaItem.contains(e.target)) {
+                    megaItem.classList.remove('is-open');
+                    megaTrigger.setAttribute('aria-expanded', 'false');
+                }
+            });
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape') {
+                    megaItem.classList.remove('is-open');
+                    megaTrigger.setAttribute('aria-expanded', 'false');
+                }
+            });
+        }
     })();
     </script>
 

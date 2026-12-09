@@ -1,1 +1,0 @@
-2026-11-05T19:21:20+00:00 WARNING Email "customer_new_account" for user #6 failed to send: Could not instantiate mail function. CONTEXT: {"email_type":"customer_new_account","status":"failed","recipient":"thisisabhi12","user":6}

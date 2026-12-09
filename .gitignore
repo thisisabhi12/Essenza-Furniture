@@ -17,6 +17,10 @@ sitemap.xml.gz
 node_modules/
 npm-debug.log
 
+# Rapidline export and authenticated browser session
+/auth.json
+/rapidline_export/
+
 # Operating system files
 .DS_Store
 Thumbs.db

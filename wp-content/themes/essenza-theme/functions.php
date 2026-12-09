@@ -298,3 +298,195 @@ function essenza_clean_order_review_fragments( $fragments ) {
     return $fragments;
 }
 add_filter( 'woocommerce_update_order_review_fragments', 'essenza_clean_order_review_fragments', 999 );
+
+/**
+ * Set WooCommerce Archive Pagination to 24 Products Per Page
+ */
+add_filter( 'loop_shop_per_page', static function () {
+    return 24;
+}, 20 );
+
+/**
+ * Resolve WooCommerce product category URL safely by slug.
+ */
+function essenza_product_cat_url( string $slug ): string {
+    $link = get_term_link( $slug, 'product_cat' );
+    if ( ! is_wp_error( $link ) && is_string( $link ) ) {
+        return $link;
+    }
+    return add_query_arg( 'product_cat', $slug, wc_get_page_permalink( 'shop' ) );
+}
+
+/**
+ * Shared 5-Column Office Furniture Mega Menu & Category Hierarchy Structure
+ */
+function essenza_get_office_furniture_menu_columns(): array {
+    return [
+        [
+            [
+                'label' => 'Desking',
+                'slug'  => 'desking',
+                'items' => [
+                    ['label' => 'Standalone Workstations',        'slug' => 'standalone-workstations'],
+                    ['label' => 'Height Adjustable Workstations', 'slug' => 'height-adjustable-workstations'],
+                    ['label' => 'Corner Workstations',            'slug' => 'corner-workstations'],
+                    ['label' => 'Modular Workstations',           'slug' => 'modular-workstations'],
+                    ['label' => 'Desk Components & Screens',      'slug' => 'desk-components-screens'],
+                    ['label' => 'Desk Pedestals & Caddies',       'slug' => 'desking-desk-pedestals-caddies'],
+                ],
+            ],
+            [
+                'label' => 'Storage',
+                'slug'  => 'storage',
+                'items' => [
+                    ['label' => 'Lockers',                           'slug' => 'lockers'],
+                    ['label' => 'Cupboards, Tambours & Accessories', 'slug' => 'cupboards-tambours-accessories'],
+                    ['label' => 'Filing Cabinets',                   'slug' => 'filing-cabinets'],
+                    ['label' => 'Desk Pedestals & Caddies',          'slug' => 'storage-desk-pedestals-caddies'],
+                    ['label' => 'Pigeon Hole Units',                 'slug' => 'pigeon-hole-units'],
+                    ['label' => 'Desk Hutch',                        'slug' => 'desk-hutch'],
+                    ['label' => 'Bookcase',                          'slug' => 'bookcase'],
+                    ['label' => 'Wall Units & Credenzas',            'slug' => 'wall-units-credenzas'],
+                    ['label' => 'Trolleys',                          'slug' => 'storage-trolleys'],
+                ],
+            ],
+        ],
+        [
+            [
+                'label' => 'Tables',
+                'slug'  => 'tables',
+                'items' => [
+                    ['label' => 'Meeting & General Purpose Tables', 'slug' => 'meeting-general-purpose-tables'],
+                    ['label' => 'Boardroom Tables',                 'slug' => 'boardroom-tables'],
+                    ['label' => 'Coffee & Side Tables',             'slug' => 'coffee-side-tables'],
+                    ['label' => 'High Bar Tables',                  'slug' => 'high-bar-tables'],
+                    ['label' => 'Folding & Flip Top',               'slug' => 'folding-flip-top'],
+                    ['label' => 'Table Components',                 'slug' => 'table-components'],
+                ],
+            ],
+            [
+                'label' => 'Accessories',
+                'slug'  => 'accessories',
+                'items' => [
+                    ['label' => 'Privacy Screens',         'slug' => 'privacy-screens'],
+                    ['label' => 'Whiteboards & Pinboards', 'slug' => 'whiteboards-pinboards'],
+                    ['label' => 'Monitor Arms',            'slug' => 'monitor-arms'],
+                    ['label' => 'Rapid Wiring',            'slug' => 'rapid-wiring'],
+                    ['label' => 'Lecterns',                'slug' => 'lecterns'],
+                    ['label' => 'Gardens & Greenery',      'slug' => 'accessories-gardens-greenery'],
+                    ['label' => 'Trolleys',                'slug' => 'accessories-trolleys'],
+                ],
+            ],
+        ],
+        [
+            [
+                'label' => 'Seating',
+                'slug'  => 'seating',
+                'items' => [
+                    ['label' => 'Executive Chairs',          'slug' => 'executive-chairs'],
+                    ['label' => 'Operator Chairs',           'slug' => 'operator-chairs'],
+                    ['label' => 'Mesh Chairs',               'slug' => 'mesh-chairs'],
+                    ['label' => 'Lounge Chairs',             'slug' => 'seating-lounge-chairs'],
+                    ['label' => 'Visitor Chairs',            'slug' => 'seating-visitor-chairs'],
+                    ['label' => 'Conference & Event Chairs', 'slug' => 'conference-event-chairs'],
+                    ['label' => 'Hospitality Chairs',        'slug' => 'hospitality-chairs'],
+                    ['label' => 'Stools',                    'slug' => 'stools'],
+                    ['label' => 'Ottomans',                  'slug' => 'seating-ottomans'],
+                    ['label' => 'Chair Components',          'slug' => 'chair-components'],
+                ],
+            ],
+        ],
+        [
+            [
+                'label' => 'Reception',
+                'slug'  => 'reception',
+                'items' => [
+                    ['label' => 'Reception Counters', 'slug' => 'reception-counters'],
+                    ['label' => 'Ottomans',           'slug' => 'reception-ottomans'],
+                    ['label' => 'Visitor Chairs',     'slug' => 'reception-visitor-chairs'],
+                    ['label' => 'Lounge Chairs',      'slug' => 'reception-lounge-chairs'],
+                    ['label' => 'Gardens & Greenery', 'slug' => 'reception-gardens-greenery'],
+                ],
+            ],
+            [
+                'label' => 'Browse',
+                'slug'  => 'browse',
+                'items' => [
+                    ['label' => 'By Collection',     'slug' => 'by-collection'],
+                    ['label' => 'Custom Collection', 'slug' => 'custom-collection'],
+                    ['label' => 'New Release',       'slug' => 'new-release'],
+                    ['label' => 'SALE ITEMS',        'slug' => 'sale-items'],
+                ],
+            ],
+        ],
+        [
+            [
+                'label' => 'Acouline',
+                'slug'  => 'acouline',
+                'items' => [
+                    ['label' => 'Wall Panels',               'slug' => 'wall-panels'],
+                    ['label' => 'Ceiling Panels & Tiles',    'slug' => 'ceiling-panels-tiles'],
+                    ['label' => 'Workstation Screens',       'slug' => 'workstation-screens'],
+                    ['label' => 'Eco Panel Pinboards',       'slug' => 'eco-panel-pinboards'],
+                    ['label' => 'Hanging Screens',           'slug' => 'hanging-screens'],
+                    ['label' => 'Quickmount Acoustic Tiles', 'slug' => 'quickmount-acoustic-tiles'],
+                ],
+            ],
+            [
+                'label' => 'Acoustic Pods',
+                'slug'  => 'acoustic-pods',
+                'items' => [
+                    ['label' => 'B.Quiet Acoustic Pods', 'slug' => 'b-quiet-acoustic-pods'],
+                ],
+            ],
+        ],
+    ];
+}
+
+/**
+ * Render Subcategory Filter Pills on Product Category Archive Pages
+ */
+function essenza_render_category_filter_pills(): void {
+    if ( ! function_exists( 'is_product_category' ) || ! is_product_category() ) {
+        return;
+    }
+    $current_term = get_queried_object();
+    if ( ! $current_term || is_wp_error( $current_term ) ) {
+        return;
+    }
+    $child_cats = get_terms( [
+        'taxonomy'   => 'product_cat',
+        'parent'     => (int) $current_term->term_id,
+        'hide_empty' => true,
+    ] );
+    $parent_term = $current_term->parent ? get_term( (int) $current_term->parent, 'product_cat' ) : null;
+    if ( empty( $child_cats ) && $parent_term && ! is_wp_error( $parent_term ) ) {
+        $child_cats = get_terms( [
+            'taxonomy'   => 'product_cat',
+            'parent'     => (int) $parent_term->term_id,
+            'hide_empty' => true,
+        ] );
+    }
+    if ( is_wp_error( $child_cats ) || empty( $child_cats ) ) {
+        return;
+    }
+    ?>
+    <nav class="essenza-subcat-pills" aria-label="<?php esc_attr_e( 'Category Filters', 'essenza-theme' ); ?>">
+        <?php if ( $parent_term && ! is_wp_error( $parent_term ) ) : ?>
+            <a href="<?php echo esc_url( get_term_link( $parent_term ) ); ?>" class="essenza-subcat-pill essenza-subcat-pill--back">
+                &larr; <?php echo esc_html( $parent_term->name ); ?>
+            </a>
+        <?php endif; ?>
+        <?php foreach ( $child_cats as $cc ) :
+            $is_curr = ( (int) $cc->term_id === (int) $current_term->term_id );
+            ?>
+            <a href="<?php echo esc_url( get_term_link( $cc ) ); ?>"
+               class="essenza-subcat-pill<?php echo $is_curr ? ' is-active' : ''; ?>">
+                <span><?php echo esc_html( $cc->name ); ?></span>
+                <span class="essenza-subcat-count"><?php echo (int) $cc->count; ?></span>
+            </a>
+        <?php endforeach; ?>
+    </nav>
+    <?php
+}
+add_action( 'woocommerce_archive_description', 'essenza_render_category_filter_pills', 15 );

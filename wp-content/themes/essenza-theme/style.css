@@ -1016,10 +1016,12 @@ button {
 .product-card,
 .essenza-product-card {
   width: 100% !important;
+  height: 100%;
   margin: 0 !important;
   float: none !important;
   display: flex !important;
   flex-direction: column !important;
+  justify-content: space-between;
   position: relative !important;
   background-color: #FFFFFF;
   border-radius: var(--radius-md);
@@ -1051,22 +1053,29 @@ button {
   color: var(--color-dark);
 }
 
-/* Product Image Container (Fixed 1:1 Aspect Ratio, Overflow Hidden) */
+/* Product Image Container (Fixed 1:1 Aspect Ratio, Clean Contain Framing) */
 .product-image-container,
 .essenza-card-thumb-wrap {
   position: relative;
   width: 100%;
   aspect-ratio: 1 / 1;
-  background-color: var(--color-surface);
+  background-color: #FFFFFF;
   border-radius: var(--radius-md);
   overflow: hidden;
-  border: 1px solid var(--color-border);
+  border: 1px solid #ECE8E1;
+  padding: 16px;
+  box-sizing: border-box;
   margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .product-image-container a.essenza-card-img-link,
 .essenza-card-thumb-wrap a.essenza-card-img-link {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
   height: 100%;
 }
@@ -1077,7 +1086,8 @@ button {
 .essenza-product-thumb {
   width: 100% !important;
   height: 100% !important;
-  object-fit: cover !important;
+  object-fit: contain !important;
+  object-position: center center !important;
   display: block;
   transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -3352,4 +3362,306 @@ p.no-comments {
   font-weight: 500;
   color: #DC2626;
   margin-top: 8px;
+}
+
+/* ==========================================================================
+   OFFICE FURNITURE 5-COLUMN MEGA MENU & MOBILE ACCORDION
+   ========================================================================== */
+.essenza-header {
+  position: sticky;
+  top: 0;
+  z-index: 950;
+}
+
+.essenza-mega-item {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+}
+
+.essenza-mega-menu {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: var(--header-height, 78px);
+  background-color: #FFFFFF;
+  border-top: 1px solid #E5E0D8;
+  border-bottom: 1px solid #E5E0D8;
+  box-shadow: 0 24px 48px rgba(17, 17, 17, 0.10);
+  padding: 28px 0 34px;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-6px);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease;
+  z-index: 960;
+  max-height: calc(100vh - 90px);
+  overflow-y: auto;
+}
+
+.admin-bar .essenza-mega-menu {
+  top: calc(var(--header-height, 78px) + 32px);
+}
+
+.essenza-mega-item:hover .essenza-mega-menu,
+.essenza-mega-item:focus-within .essenza-mega-menu,
+.essenza-mega-item.is-open .essenza-mega-menu {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.essenza-mega-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 28px;
+  align-items: start;
+}
+
+.essenza-mega-col {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.essenza-mega-group-title {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: none !important;
+  color: var(--color-dark) !important;
+  padding: 0 0 8px 0 !important;
+  margin: 0 0 10px 0;
+  border-bottom: 1px solid #E5E0D8;
+}
+
+.essenza-mega-group-title::after {
+  display: none !important;
+}
+
+.essenza-mega-group-title:hover {
+  color: var(--color-accent) !important;
+}
+
+.essenza-mega-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.essenza-mega-list li a {
+  display: block;
+  font-family: var(--font-sans);
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  letter-spacing: 0.01em !important;
+  text-transform: none !important;
+  color: #4B5563 !important;
+  padding: 3px 0 !important;
+  line-height: 1.4;
+  transition: color 0.15s ease, transform 0.15s ease;
+}
+
+.essenza-mega-list li a::after {
+  display: none !important;
+}
+
+.essenza-mega-list li a:hover {
+  color: var(--color-dark) !important;
+  transform: translateX(3px);
+}
+
+/* Mobile Drawer Office Furniture Accordion */
+.essenza-mobile-accordion {
+  border-top: 1px solid var(--color-border-light);
+  border-bottom: 1px solid var(--color-border-light);
+  padding: 4px 0;
+}
+
+.essenza-mobile-acc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.essenza-mobile-acc-row a {
+  flex: 1;
+}
+
+.essenza-mobile-acc-toggle {
+  background: #F7F5F2;
+  border: 1px solid #E5E0D8;
+  border-radius: 4px;
+  width: 32px;
+  height: 32px;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--color-dark);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.essenza-mobile-acc-panel {
+  padding: 8px 0 12px 10px;
+}
+
+.essenza-mobile-acc-group {
+  margin-bottom: 12px;
+}
+
+.essenza-mobile-acc-group-title {
+  display: block;
+  font-weight: 700 !important;
+  font-size: 13px !important;
+  color: var(--color-dark) !important;
+  padding: 4px 0 !important;
+  border-bottom: 1px solid #E5E0D8;
+  margin-bottom: 6px;
+}
+
+.essenza-mobile-acc-links {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 8px;
+}
+
+.essenza-mobile-acc-links a {
+  font-size: 12.5px !important;
+  color: #4B5563 !important;
+  padding: 3px 0 !important;
+}
+
+/* ==========================================================================
+   PRODUCT CARD META, PRICE ALIGNMENT & SINGLE GALLERY FRAMING
+   ========================================================================== */
+.essenza-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #78716C;
+  margin-bottom: 6px;
+  min-height: 16px;
+}
+
+.essenza-card-cat {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.essenza-card-sku {
+  flex-shrink: 0;
+  color: #A8A29E;
+  font-family: monospace;
+  font-size: 10.5px;
+}
+
+.essenza-card-price {
+  min-height: 24px;
+}
+
+.essenza-price-poa {
+  font-size: 13px;
+  font-weight: 500;
+  color: #78716C;
+  letter-spacing: 0.02em;
+}
+
+/* Single Product Main Image & Gallery Thumbnails Uniform Contain Framing */
+.woocommerce div.product div.images .woocommerce-product-gallery__image,
+.woocommerce-page div.product div.images .woocommerce-product-gallery__image {
+  background-color: #FFFFFF;
+  border: 1px solid #ECE8E1;
+  border-radius: var(--radius-md);
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.woocommerce div.product div.images .woocommerce-product-gallery__image img,
+.woocommerce-page div.product div.images .woocommerce-product-gallery__image img {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  background-color: #FFFFFF;
+}
+
+.woocommerce div.product div.images .flex-control-thumbs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.woocommerce div.product div.images .flex-control-thumbs li {
+  width: 100% !important;
+  float: none !important;
+  margin: 0 !important;
+}
+
+.woocommerce div.product div.images .flex-control-thumbs li img {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  background-color: #FFFFFF;
+  border: 1px solid #ECE8E1;
+  border-radius: var(--radius-sm);
+  padding: 6px;
+  box-sizing: border-box;
+}
+
+/* ==========================================================================
+   CATEGORY LANDING SUBCATEGORY FILTER PILLS
+   ========================================================================== */
+.essenza-subcat-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 28px 0;
+}
+
+.essenza-subcat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background-color: #F7F5F2;
+  border: 1px solid #E5E0D8;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--color-dark);
+  text-decoration: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.essenza-subcat-pill:hover,
+.essenza-subcat-pill.is-active {
+  background-color: var(--color-dark);
+  border-color: var(--color-dark);
+  color: #FFFFFF;
+}
+
+.essenza-subcat-count {
+  font-size: 11px;
+  opacity: 0.72;
+}
+
+@media (max-width: 1120px) {
+  .essenza-mega-grid {
+    gap: 18px;
+  }
 }
