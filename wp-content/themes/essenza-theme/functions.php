@@ -102,12 +102,14 @@ function essenza_enqueue_assets() {
         true
     );
 
-    // Localize Script for AJAX Cart Interaction
+    // Localize Script for AJAX Cart & Live Search Interaction
     wp_localize_script( 'essenza-main-js', 'essenza_params', [
         'ajax_url'        => admin_url( 'admin-ajax.php' ),
         'wc_ajax_url'     => WC_AJAX::get_endpoint( '%%endpoint%%' ),
         'cart_url'        => wc_get_cart_url(),
         'checkout_url'    => wc_get_checkout_url(),
+        'home_url'        => home_url( '/' ),
+        'search_nonce'    => wp_create_nonce( 'essenza_live_search_nonce' ),
         'is_cart'         => is_cart(),
         'is_checkout'     => is_checkout(),
     ] );
@@ -240,9 +242,10 @@ function essenza_customize_account_menu_items( $items ) {
 add_filter( 'woocommerce_account_menu_items', 'essenza_customize_account_menu_items', 99 );
 
 /**
- * Load Enterprise Admin Dashboard Management Suite
+ * Load Enterprise Admin Dashboard Management Suite & Live Product Search
  */
 require_once get_template_directory() . '/inc/class-essenza-admin-dashboard.php';
+require_once get_template_directory() . '/inc/ajax-search.php';
 
 /**
  * Ensure Multi-Origin Fulfillment Core Engine is Initialized

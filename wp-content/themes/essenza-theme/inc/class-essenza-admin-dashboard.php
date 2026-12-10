@@ -712,9 +712,10 @@ class Essenza_Admin_Dashboard
         }
 
         $orders = wc_get_orders([
-            'limit'   => 50,
+            'limit'   => 100,
             'orderby' => 'date',
             'order'   => 'DESC',
+            'status'  => ['wc-processing', 'wc-on-hold', 'wc-pending', 'wc-completed', 'wc-partially-shipped'],
         ]);
 
         $data    = [];

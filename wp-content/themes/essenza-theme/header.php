@@ -76,11 +76,19 @@
                     </div>
                 </div>
                 <a href="<?php echo esc_url(home_url('/#bespoke')); ?>">Bespoke Orders</a>
-                <a href="<?php echo esc_url(home_url('/#sourcing')); ?>">Sourcing Model</a>
             </nav>
 
-            <!-- Right User Actions (Account & Cart Trigger) -->
+            <!-- Right User Actions (Search, Account & Cart Trigger) -->
             <div class="essenza-actions">
+                <!-- Search Trigger Button -->
+                <button type="button" class="essenza-action-btn essenza-search-trigger" id="essenza-search-toggle" aria-label="<?php esc_attr_e('Search Furniture', 'essenza-theme'); ?>" aria-expanded="false" aria-controls="essenza-search-bar">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    <span class="essenza-search-label">Search</span>
+                </button>
+
                 <!-- Account Button -->
                 <a href="<?php echo esc_url(wc_get_page_permalink('myaccount')); ?>" class="essenza-action-btn" title="<?php esc_attr_e('My Account', 'essenza-theme'); ?>">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -111,6 +119,30 @@
                 </button>
             </div>
 
+        </div>
+
+        <!-- Expandable Luxury Live Search Bar & Dropdown -->
+        <div class="essenza-search-bar" id="essenza-search-bar" hidden>
+            <div class="essenza-container essenza-search-bar-inner">
+                <form role="search" method="get" action="<?php echo esc_url(home_url('/')); ?>" class="essenza-search-form" id="essenza-search-form">
+                    <input type="hidden" name="post_type" value="product" />
+                    <svg class="essenza-search-form-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    <input
+                        type="search"
+                        name="s"
+                        id="essenza-search-input"
+                        class="essenza-search-input"
+                        placeholder="<?php esc_attr_e('Search armchairs, dining tables, marble consoles...', 'essenza-theme'); ?>"
+                        autocomplete="off"
+                        aria-label="<?php esc_attr_e('Search Furniture', 'essenza-theme'); ?>"
+                    />
+                    <button type="button" class="essenza-search-clear" id="essenza-search-clear" aria-label="<?php esc_attr_e('Close Search', 'essenza-theme'); ?>">&#10005;</button>
+                </form>
+                <div class="essenza-search-results" id="essenza-search-results" role="region" aria-live="polite" hidden></div>
+            </div>
         </div>
     </header>
 
@@ -149,7 +181,6 @@
                 </div>
             </div>
             <a href="<?php echo esc_url(home_url('/#bespoke')); ?>">Bespoke Orders</a>
-            <a href="<?php echo esc_url(home_url('/#sourcing')); ?>">Sourcing Model</a>
             <a href="<?php echo esc_url(wc_get_page_permalink('myaccount')); ?>">My Account</a>
         </nav>
     </div>
