@@ -27,11 +27,21 @@ if (! current_user_can('manage_woocommerce') && ! current_user_can('administrato
 
 $is_authorized = true;
 
-// Fetch categories for filter and editor
+// Ensure Offers merchandising tree exists and fetch categories
+$offers_parent_id = function_exists('essenza_ensure_offers_taxonomy_tree') ? essenza_ensure_offers_taxonomy_tree() : 0;
+$offer_terms      = function_exists('essenza_get_offer_terms') ? essenza_get_offer_terms() : [];
+$offer_term_ids   = array_map(static function ($t) {
+    return (int) $t->term_id;
+}, $offer_terms);
+
 $categories = get_terms([
     'taxonomy'   => 'product_cat',
     'hide_empty' => false,
 ]);
+$department_categories = array_values(array_filter(is_array($categories) ? $categories : [], static function ($cat) use ($offers_parent_id, $offer_term_ids) {
+    $tid = (int) $cat->term_id;
+    return $tid !== $offers_parent_id && ! in_array($tid, $offer_term_ids, true);
+}));
 
 // Paginated product catalog query (bounded batch to keep memory and load time predictable)
 $per_page     = 20;
@@ -1666,12 +1676,32 @@ $logout_nonce = wp_create_nonce('essenza_admin_logout');
                             <button type="button" id="btn-prompt-cat" style="font-size:12px;color:var(--gold);">+ Add New Category</button>
                         </div>
                         <div class="cat-checkboxes" id="cat-checkboxes-container">
-                            <?php foreach ($categories as $cat) : ?>
+                            <?php foreach ($department_categories as $cat) : ?>
                                 <label class="cat-item">
                                     <input type="checkbox" name="categories[]" value="<?php echo esc_attr($cat->term_id); ?>">
                                     <span><?php echo esc_html($cat->name); ?></span>
                                 </label>
                             <?php endforeach; ?>
+                        </div>
+                    </div>
+
+                    <!-- Merchandising & Offers Placement -->
+                    <div class="form-group" style="padding:14px;background:rgba(197,160,89,0.06);border:1px solid rgba(197,160,89,0.28);border-radius:8px;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;flex-wrap:wrap;">
+                            <label class="form-label" style="margin-bottom:0;color:var(--gold-light);">Merchandising &amp; Offers Placement</label>
+                            <span style="font-size:11px;color:var(--text-muted);">Syncs live with storefront OFFERS mega-menu</span>
+                        </div>
+                        <div class="cat-checkboxes" id="offer-checkboxes-container">
+                            <?php foreach ($offer_terms as $offer_term) : ?>
+                                <label class="cat-item offer-cat-item">
+                                    <input type="checkbox" name="offer_categories[]" value="<?php echo esc_attr($offer_term->term_id); ?>" data-slug="<?php echo esc_attr($offer_term->slug); ?>">
+                                    <span><?php echo esc_html($offer_term->name); ?></span>
+                                </label>
+                            <?php endforeach; ?>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:8px;margin-top:10px;">
+                            <input type="text" id="input-custom-offer" class="form-control" placeholder="+ Add Custom Offer / Category (e.g. ARCHITECTURAL PACKAGES)" style="flex:1;padding:7px 10px;font-size:12px;">
+                            <button type="button" id="btn-add-custom-offer" class="btn-secondary" style="padding:7px 14px;font-size:12px;white-space:nowrap;">+ Add</button>
                         </div>
                     </div>
 
@@ -1714,15 +1744,26 @@ $logout_nonce = wp_create_nonce('essenza_admin_logout');
                         <span>3. Commercial Pricing & Stock</span>
                     </div>
 
-                    <div class="form-grid-2">
-                        <div class="form-group">
-                            <label class="form-label" for="field-reg-price">Regular Price (AUD $) *</label>
-                            <input type="number" step="0.01" min="0" id="field-reg-price" name="regular_price" class="form-control" placeholder="e.g. 2800.00" required>
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;">
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="form-label" for="essenza-field-rrp-price">Regular / RRP Price (AUD $)</label>
+                            <input type="number" step="0.01" min="0" id="essenza-field-rrp-price" name="rrp_price" class="form-control" placeholder="e.g. 3200.00">
+                            <span style="display:block;font-size:11px;color:var(--text-muted);margin-top:4px;">Manufacturer / RRP benchmark for owner reference</span>
                         </div>
-                        <div class="form-group">
-                            <label class="form-label" for="field-sale-price">Sale Price (AUD $, Optional)</label>
-                            <input type="number" step="0.01" min="0" id="field-sale-price" name="sale_price" class="form-control" placeholder="e.g. 2450.00">
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="form-label" for="essenza-field-regular-price">Customer Price (AUD $) *</label>
+                            <input type="number" step="0.01" min="0" id="essenza-field-regular-price" name="regular_price" class="form-control" placeholder="e.g. 2800.00" required>
+                            <span style="display:block;font-size:11px;color:var(--text-muted);margin-top:4px;">Standard everyday price charged to customers</span>
                         </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="form-label" for="essenza-field-sale-price">Sale Price (AUD $, Optional)</label>
+                            <input type="number" step="0.01" min="0" id="essenza-field-sale-price" name="sale_price" class="form-control" placeholder="e.g. 2450.00">
+                            <span style="display:block;font-size:11px;color:var(--text-muted);margin-top:4px;">Enter only during a sale/promo (overrides Customer Price)</span>
+                        </div>
+                    </div>
+
+                    <div id="essenza-live-price-preview" style="margin:12px 0 18px;padding:10px 14px;border-radius:8px;background:rgba(197,160,89,0.08);border:1px solid rgba(197,160,89,0.28);font-size:13px;font-weight:600;color:var(--gold-light);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                        <span>Live Customer Price: Not set</span>
                     </div>
 
                     <div class="form-grid-2">
@@ -2007,6 +2048,18 @@ $logout_nonce = wp_create_nonce('essenza_admin_logout');
                     catCbs[0].checked = true;
                 }
 
+                // Reset and auto-check Merchandising & Offers defaults for new piece
+                const offerCbs = document.querySelectorAll('input[name="offer_categories[]"]');
+                offerCbs.forEach(cb => cb.checked = false);
+                const newArrivalsCb = document.querySelector('input[name="offer_categories[]"][data-slug="new-arrivals"]');
+                if (newArrivalsCb) newArrivalsCb.checked = true;
+                const originEl = document.getElementById('field-origin');
+                const inStockCb = document.querySelector('input[name="offer_categories[]"][data-slug="in-stock-now"]');
+                if (inStockCb && originEl && originEl.value === 'in_house') {
+                    inStockCb.checked = true;
+                }
+                if (typeof updateLivePricePreview === 'function') updateLivePricePreview();
+
                 modalBackdrop.classList.add('open');
             });
 
@@ -2156,6 +2209,52 @@ $logout_nonce = wp_create_nonce('essenza_admin_logout');
                 showToast('Image removed.', 'notice');
             });
 
+            // Live Storefront Price Preview Bar
+            const fieldRrpPrice = document.getElementById('essenza-field-rrp-price');
+            const fieldCustomerPrice = document.getElementById('essenza-field-regular-price');
+            const fieldSalePrice = document.getElementById('essenza-field-sale-price');
+            const livePricePreview = document.getElementById('essenza-live-price-preview');
+
+            function formatAud(num) {
+                return '$' + Number(num).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            }
+
+            function updateLivePricePreview() {
+                if (!livePricePreview || !fieldCustomerPrice || !fieldSalePrice) return;
+                const custRaw = fieldCustomerPrice.value.trim();
+                const saleRaw = fieldSalePrice.value.trim();
+                const cust = custRaw !== '' ? parseFloat(custRaw) : NaN;
+                const sale = saleRaw !== '' ? parseFloat(saleRaw) : NaN;
+
+                if (saleRaw !== '' && !isNaN(sale)) {
+                    if (isNaN(cust) || cust <= 0 || sale >= cust) {
+                        livePricePreview.style.borderColor = '#EF4444';
+                        livePricePreview.style.background = 'rgba(239,68,68,0.10)';
+                        livePricePreview.style.color = '#FCA5A5';
+                        livePricePreview.innerHTML = '<span>⚠ Sale Price must be strictly lower than Customer Price.</span>';
+                        return;
+                    }
+                    const savePct = Math.round(((cust - sale) / cust) * 100);
+                    livePricePreview.style.borderColor = 'rgba(16,185,129,0.45)';
+                    livePricePreview.style.background = 'rgba(16,185,129,0.10)';
+                    livePricePreview.style.color = '#6EE7B7';
+                    livePricePreview.innerHTML = `<span>Live Customer Price: ${formatAud(sale)} AUD (ON SALE — Was ${formatAud(cust)} AUD, Save ${savePct}%)</span>`;
+                    return;
+                }
+
+                livePricePreview.style.borderColor = 'rgba(197,160,89,0.28)';
+                livePricePreview.style.background = 'rgba(197,160,89,0.08)';
+                livePricePreview.style.color = 'var(--gold-light)';
+                if (!isNaN(cust) && cust > 0) {
+                    livePricePreview.innerHTML = `<span>Live Customer Price: ${formatAud(cust)} AUD (Standard Pricing)</span>`;
+                } else {
+                    livePricePreview.innerHTML = '<span>Live Customer Price: Not set (enter Customer Price)</span>';
+                }
+            }
+
+            if (fieldCustomerPrice) fieldCustomerPrice.addEventListener('input', updateLivePricePreview);
+            if (fieldSalePrice) fieldSalePrice.addEventListener('input', updateLivePricePreview);
+
             // Save / Submit Product Form
             productForm.addEventListener('submit', function(e) {
                 e.preventDefault();
@@ -2164,6 +2263,25 @@ $logout_nonce = wp_create_nonce('essenza_admin_logout');
                 const modalAlert = document.getElementById('modal-error-alert');
                 const modalAlertText = document.getElementById('modal-error-text');
                 if (modalAlert) modalAlert.style.display = 'none';
+
+                // Client-side pricing validation
+                if (fieldCustomerPrice && fieldSalePrice) {
+                    const custVal = parseFloat(fieldCustomerPrice.value.trim());
+                    const saleRaw = fieldSalePrice.value.trim();
+                    if (saleRaw !== '') {
+                        const saleVal = parseFloat(saleRaw);
+                        if (isNaN(custVal) || custVal <= 0 || isNaN(saleVal) || saleVal >= custVal) {
+                            const priceErr = 'Sale Price must be lower than Customer Price.';
+                            showToast(priceErr, 'error');
+                            if (modalAlert && modalAlertText) {
+                                modalAlertText.textContent = priceErr;
+                                modalAlert.style.display = 'block';
+                                modalAlert.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                            }
+                            return;
+                        }
+                    }
+                }
 
                 btn.disabled = true;
                 const originalText = saveBtnText.textContent;
@@ -2272,8 +2390,10 @@ $logout_nonce = wp_create_nonce('essenza_admin_logout');
                         document.getElementById('field-title').value = p.title || '';
                         document.getElementById('field-slug').value = p.slug || '';
                         document.getElementById('field-sku').value = p.sku || '';
-                        document.getElementById('field-reg-price').value = p.regular_price || '';
-                        document.getElementById('field-sale-price').value = p.sale_price || '';
+                        document.getElementById('essenza-field-rrp-price').value = p.rrp_price || '';
+                        document.getElementById('essenza-field-regular-price').value = p.regular_price || '';
+                        document.getElementById('essenza-field-sale-price').value = p.sale_price || '';
+                        if (typeof updateLivePricePreview === 'function') updateLivePricePreview();
                         document.getElementById('field-stock-status').value = p.stock_status || 'instock';
                         document.getElementById('field-stock-qty').value = p.stock_quantity || '';
                         document.getElementById('field-status').value = p.status || 'publish';
@@ -2287,8 +2407,8 @@ $logout_nonce = wp_create_nonce('essenza_admin_logout');
                         document.getElementById('field-short-desc').value = p.short_description || '';
                         document.getElementById('field-desc').value = p.description || '';
 
-                        // Categories
-                        document.querySelectorAll('input[name="categories[]"]').forEach(cb => {
+                        // Categories & Merchandising Offers
+                        document.querySelectorAll('input[name="categories[]"], input[name="offer_categories[]"]').forEach(cb => {
                             cb.checked = p.categories && p.categories.includes(parseInt(cb.value));
                         });
 
@@ -2453,6 +2573,81 @@ $logout_nonce = wp_create_nonce('essenza_admin_logout');
                         showToast('Error connecting to server.', 'error');
                     });
             });
+
+            // Auto-check IN STOCK NOW when Sourcing Origin is switched to In-House Warehouse
+            const fieldOriginSelect = document.getElementById('field-origin');
+            if (fieldOriginSelect) {
+                fieldOriginSelect.addEventListener('change', () => {
+                    if (fieldOriginSelect.value === 'in_house') {
+                        const inStockCb = document.querySelector('input[name="offer_categories[]"][data-slug="in-stock-now"]');
+                        if (inStockCb) inStockCb.checked = true;
+                    }
+                });
+            }
+
+            // Inline Custom Offer / Category creation under Offers
+            const offerContainer = document.getElementById('offer-checkboxes-container');
+            const inputCustomOffer = document.getElementById('input-custom-offer');
+            const btnAddCustomOffer = document.getElementById('btn-add-custom-offer');
+
+            function createCustomOffer() {
+                if (!inputCustomOffer) return;
+                const offerName = inputCustomOffer.value.trim();
+                if (!offerName) {
+                    showToast('Please enter a custom offer name.', 'error');
+                    return;
+                }
+                if (btnAddCustomOffer) btnAddCustomOffer.disabled = true;
+
+                const formData = new FormData();
+                formData.append('action', 'essenza_admin_add_category');
+                formData.append('security', NONCE);
+                formData.append('cat_name', offerName);
+                formData.append('parent_slug', 'offers');
+
+                fetch(AJAX_URL, {
+                        method: 'POST',
+                        body: formData
+                    })
+                    .then(res => res.json())
+                    .then(data => {
+                        if (btnAddCustomOffer) btnAddCustomOffer.disabled = false;
+                        if (data.success && data.data) {
+                            const existingCb = offerContainer ? offerContainer.querySelector(`input[name="offer_categories[]"][value="${data.data.term_id}"]`) : null;
+                            if (existingCb) {
+                                existingCb.checked = true;
+                            } else if (offerContainer) {
+                                const label = document.createElement('label');
+                                label.className = 'cat-item offer-cat-item';
+                                label.innerHTML = `
+                                    <input type="checkbox" name="offer_categories[]" value="${data.data.term_id}" data-slug="${escapeHtml(data.data.slug || '')}" checked>
+                                    <span>${escapeHtml(data.data.name)}</span>
+                                `;
+                                offerContainer.appendChild(label);
+                            }
+                            inputCustomOffer.value = '';
+                            showToast(data.data.message || 'Custom offer added.');
+                        } else {
+                            showToast((data.data && data.data.message) || 'Error creating custom offer', 'error');
+                        }
+                    })
+                    .catch(() => {
+                        if (btnAddCustomOffer) btnAddCustomOffer.disabled = false;
+                        showToast('Network error creating custom offer.', 'error');
+                    });
+            }
+
+            if (btnAddCustomOffer) {
+                btnAddCustomOffer.addEventListener('click', createCustomOffer);
+            }
+            if (inputCustomOffer) {
+                inputCustomOffer.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        createCustomOffer();
+                    }
+                });
+            }
 
             // Add Category on the fly
             btnPromptCat.addEventListener('click', () => {

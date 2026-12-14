@@ -196,6 +196,12 @@ class Essenza_Admin_Dashboard
         $short_desc = wp_kses_post(wp_unslash($_POST['short_description'] ?? ''));
 
         // Sanitize price inputs (strip currency symbols, spaces, commas)
+        $raw_rrp_price  = sanitize_text_field(wp_unslash($_POST['rrp_price'] ?? ''));
+        $rrp_price      = preg_replace('/[^0-9.]/', '', $raw_rrp_price);
+        if ('' !== $rrp_price && (! is_numeric($rrp_price) || floatval($rrp_price) < 0)) {
+            $rrp_price = '';
+        }
+
         $raw_reg_price  = sanitize_text_field(wp_unslash($_POST['regular_price'] ?? ''));
         $reg_price      = preg_replace('/[^0-9.]/', '', $raw_reg_price);
         if ('' === $reg_price || ! is_numeric($reg_price) || floatval($reg_price) < 0) {
@@ -204,8 +210,10 @@ class Essenza_Admin_Dashboard
 
         $raw_sale_price = sanitize_text_field(wp_unslash($_POST['sale_price'] ?? ''));
         $sale_price     = preg_replace('/[^0-9.]/', '', $raw_sale_price);
-        if ('' !== $sale_price && (! is_numeric($sale_price) || floatval($sale_price) < 0 || floatval($sale_price) >= floatval($reg_price))) {
-            $sale_price = ''; // Clear sale price if invalid or not lower than regular price
+        if ('' !== $sale_price) {
+            if (! is_numeric($sale_price) || floatval($sale_price) < 0 || floatval($sale_price) >= floatval($reg_price)) {
+                wp_send_json_error(['message' => __('Sale Price must be strictly lower than Customer Price.', 'essenza-theme')], 400);
+            }
         }
 
         $sku          = sanitize_text_field(wp_unslash($_POST['sku'] ?? ''));
@@ -244,8 +252,10 @@ class Essenza_Admin_Dashboard
             $cubic_m3 = round(floatval($raw_cubic), 3);
         }
 
-        // Categories
-        $categories   = isset($_POST['categories']) ? array_map('absint', (array) $_POST['categories']) : [];
+        // Categories (Departments + Merchandising Offers)
+        $dept_categories  = isset($_POST['categories']) ? array_map('absint', (array) $_POST['categories']) : [];
+        $offer_categories = isset($_POST['offer_categories']) ? array_map('absint', (array) $_POST['offer_categories']) : [];
+        $categories       = array_values(array_unique(array_filter(array_merge($dept_categories, $offer_categories))));
 
         // Basic Validation
         if (empty($title)) {
@@ -435,7 +445,12 @@ class Essenza_Admin_Dashboard
             }
         }
 
-        // Update Supply Chain & Origin Metadata
+        // Update RRP Reference & Supply Chain Origin Metadata
+        if ('' !== $rrp_price) {
+            update_post_meta($product_id, '_essenza_rrp_price', wc_format_decimal($rrp_price));
+        } else {
+            delete_post_meta($product_id, '_essenza_rrp_price');
+        }
         update_post_meta($product_id, '_essenza_origin_type', $origin);
         update_post_meta($product_id, '_essenza_lead_time_label', $lead_label);
         update_post_meta($product_id, '_essenza_lead_time_min_days', $lead_min);
@@ -571,19 +586,42 @@ class Essenza_Admin_Dashboard
             wp_send_json_error(['message' => __('Unauthorized.', 'essenza-theme')], 403);
         }
 
-        $name = sanitize_text_field(wp_unslash($_POST['cat_name'] ?? ''));
+        $name        = sanitize_text_field(wp_unslash($_POST['cat_name'] ?? ''));
+        $parent_slug = sanitize_title(wp_unslash($_POST['parent_slug'] ?? ''));
+        $parent_id   = isset($_POST['parent_id']) ? absint($_POST['parent_id']) : 0;
         if (empty($name)) {
             wp_send_json_error(['message' => __('Category name cannot be empty.', 'essenza-theme')]);
         }
 
-        $term = wp_insert_term($name, 'product_cat');
+        if ('offers' === $parent_slug && function_exists('essenza_ensure_offers_taxonomy_tree')) {
+            $parent_id = essenza_ensure_offers_taxonomy_tree();
+        }
+
+        $insert_args = $parent_id > 0 ? ['parent' => $parent_id] : [];
+        $term        = wp_insert_term($name, 'product_cat', $insert_args);
         if (is_wp_error($term)) {
+            if ('term_exists' === $term->get_error_code()) {
+                $existing_id = absint($term->get_error_data('term_exists'));
+                $existing    = $existing_id ? get_term($existing_id, 'product_cat') : null;
+                if ($existing && ! is_wp_error($existing)) {
+                    wp_send_json_success([
+                        'term_id' => (int) $existing->term_id,
+                        'name'    => $existing->name,
+                        'slug'    => $existing->slug,
+                        'parent'  => (int) $existing->parent,
+                        'message' => sprintf(__('"%s" is already available and selected.', 'essenza-theme'), $existing->name),
+                    ]);
+                }
+            }
             wp_send_json_error(['message' => $term->get_error_message()]);
         }
 
+        $created_term = get_term((int) $term['term_id'], 'product_cat');
         wp_send_json_success([
-            'term_id' => $term['term_id'],
+            'term_id' => (int) $term['term_id'],
             'name'    => $name,
+            'slug'    => ($created_term && ! is_wp_error($created_term)) ? $created_term->slug : sanitize_title($name),
+            'parent'  => $parent_id,
             'message' => sprintf(__('Category "%s" created successfully.', 'essenza-theme'), $name),
         ]);
     }
@@ -624,13 +662,23 @@ class Essenza_Admin_Dashboard
 
         $cats = wp_get_post_terms($product_id, 'product_cat', ['fields' => 'ids']);
 
+        $regular_price = $product->get_regular_price();
+        if ('' === $regular_price || null === $regular_price) {
+            $fallback_price = $product->get_price();
+            if ('' === $fallback_price || null === $fallback_price) {
+                $fallback_price = get_post_meta($product_id, '_price', true);
+            }
+            $regular_price = ('' !== $fallback_price && null !== $fallback_price) ? $fallback_price : '';
+        }
+
         $data = [
             'id'                => $product_id,
             'title'             => $product->get_name(),
             'slug'              => $post->post_name,
             'description'       => $post->post_content,
             'short_description' => $post->post_excerpt,
-            'regular_price'     => $product->get_regular_price(),
+            'rrp_price'         => get_post_meta($product_id, '_essenza_rrp_price', true) ?: '',
+            'regular_price'     => $regular_price,
             'sale_price'        => $product->get_sale_price(),
             'sku'               => $product->get_sku(),
             'stock_status'      => $product->get_stock_status(),
@@ -680,7 +728,36 @@ class Essenza_Admin_Dashboard
         $cats = wp_get_post_terms($product_id, 'product_cat', ['fields' => 'names']);
         $cat_list = ! empty($cats) ? implode(', ', $cats) : 'Uncategorized';
 
-        $origin = get_post_meta($product_id, '_essenza_origin_type', true) ?: 'in_house';
+        $origin     = get_post_meta($product_id, '_essenza_origin_type', true) ?: 'in_house';
+        $rrp_price  = get_post_meta($product_id, '_essenza_rrp_price', true);
+        $reg_price  = $product->get_regular_price();
+        if ('' === $reg_price || null === $reg_price) {
+            $reg_price = $product->get_price();
+        }
+        $sale_price = $product->get_sale_price();
+
+        $reg_num  = is_numeric($reg_price) ? (float) $reg_price : 0.0;
+        $sale_num = ('' !== $sale_price && is_numeric($sale_price)) ? (float) $sale_price : 0.0;
+        $rrp_num  = ('' !== $rrp_price && is_numeric($rrp_price)) ? (float) $rrp_price : 0.0;
+
+        if ($sale_num > 0 && $sale_num < $reg_num) {
+            $price_display = '<div style="line-height:1.35;">'
+                . '<span style="color:#6EE7B7;font-weight:700;">$' . number_format($sale_num, 2) . ' AUD</span>'
+                . '<div style="font-size:11.5px;color:#9CA3AF;text-decoration:line-through;">Was $' . number_format($reg_num, 2) . ' AUD</div>';
+            if ($rrp_num > 0) {
+                $price_display .= '<div style="font-size:10.5px;color:var(--text-muted);" title="Manufacturer / RRP benchmark">RRP $' . number_format($rrp_num, 2) . '</div>';
+            }
+            $price_display .= '</div>';
+        } elseif ($reg_num > 0) {
+            $price_display = '<div style="line-height:1.35;">'
+                . '<span>$' . number_format($reg_num, 2) . ' AUD</span>';
+            if ($rrp_num > 0) {
+                $price_display .= '<div style="font-size:10.5px;color:var(--text-muted);" title="Manufacturer / RRP benchmark">RRP $' . number_format($rrp_num, 2) . '</div>';
+            }
+            $price_display .= '</div>';
+        } else {
+            $price_display = '<span style="color:var(--text-muted);font-size:12px;">POA / Not Set</span>';
+        }
 
         return [
             'id'           => $product_id,
@@ -689,9 +766,10 @@ class Essenza_Admin_Dashboard
             'permalink'    => get_permalink($product_id),
             'image_url'    => $img_url,
             'categories'   => $cat_list,
-            'price_html'   => $product->get_price_html(),
-            'regular_price' => $product->get_regular_price(),
-            'sale_price'   => $product->get_sale_price(),
+            'price_html'   => $price_display,
+            'rrp_price'    => $rrp_price ?: '',
+            'regular_price' => $reg_price,
+            'sale_price'   => $sale_price,
             'stock_status' => $product->get_stock_status(),
             'status'       => $post->post_status,
             'is_featured'  => $product->is_featured(),

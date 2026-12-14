@@ -493,3 +493,308 @@ function essenza_render_category_filter_pills(): void {
     <?php
 }
 add_action( 'woocommerce_archive_description', 'essenza_render_category_filter_pills', 15 );
+
+/**
+ * Core Merchandising & Offer Group Definitions under parent `product_cat` "Offers".
+ */
+function essenza_core_offer_definitions(): array {
+    return [
+        'sale'         => 'SALE',
+        'clearance'    => 'CLEARANCE',
+        'in-stock-now' => 'IN STOCK NOW',
+        'new-arrivals' => 'NEW ARRIVALS',
+        'christmas'    => 'CHRISTMAS',
+    ];
+}
+
+/**
+ * Ensure parent `Offers` (`offers`) category and the 5 core merchandising child terms exist.
+ */
+function essenza_ensure_offers_taxonomy_tree( bool $force = false ): int {
+    if ( ! taxonomy_exists( 'product_cat' ) ) {
+        return 0;
+    }
+
+    $offers_term = get_term_by( 'slug', 'offers', 'product_cat' );
+    if ( ! $offers_term || is_wp_error( $offers_term ) ) {
+        $inserted = wp_insert_term( 'Offers', 'product_cat', [
+            'slug'        => 'offers',
+            'description' => 'Curated promotional offers and merchandising collections.',
+        ] );
+        if ( is_wp_error( $inserted ) ) {
+            $existing_id = $inserted->get_error_data( 'term_exists' );
+            $offers_id   = $existing_id ? (int) $existing_id : 0;
+        } else {
+            $offers_id = (int) $inserted['term_id'];
+        }
+    } else {
+        $offers_id = (int) $offers_term->term_id;
+    }
+
+    if ( ! $offers_id ) {
+        return 0;
+    }
+
+    if ( $force || ! get_option( 'essenza_offers_terms_seeded_v1' ) ) {
+        foreach ( essenza_core_offer_definitions() as $slug => $label ) {
+            $child = get_term_by( 'slug', $slug, 'product_cat' );
+            if ( ! $child || is_wp_error( $child ) ) {
+                wp_insert_term( $label, 'product_cat', [
+                    'slug'   => $slug,
+                    'parent' => $offers_id,
+                ] );
+            } elseif ( (int) $child->parent !== $offers_id ) {
+                wp_update_term( (int) $child->term_id, 'product_cat', [
+                    'parent' => $offers_id,
+                ] );
+            }
+        }
+        update_option( 'essenza_offers_terms_seeded_v1', '1', false );
+    }
+
+    return $offers_id;
+}
+add_action( 'init', 'essenza_ensure_offers_taxonomy_tree', 25 );
+
+/**
+ * Return all merchandising offer child terms under `Offers`, core terms first, then custom terms.
+ *
+ * @return WP_Term[]
+ */
+function essenza_get_offer_terms(): array {
+    $offers_id = essenza_ensure_offers_taxonomy_tree();
+    if ( ! $offers_id ) {
+        return [];
+    }
+
+    $terms = get_terms( [
+        'taxonomy'   => 'product_cat',
+        'parent'     => $offers_id,
+        'hide_empty' => false,
+    ] );
+
+    if ( is_wp_error( $terms ) || empty( $terms ) ) {
+        return [];
+    }
+
+    $core_order = array_keys( essenza_core_offer_definitions() );
+    $core_map   = [];
+    $custom     = [];
+
+    foreach ( $terms as $term ) {
+        if ( in_array( $term->slug, $core_order, true ) ) {
+            $core_map[ $term->slug ] = $term;
+        } else {
+            $custom[] = $term;
+        }
+    }
+
+    usort( $custom, static function ( $a, $b ) {
+        return strcasecmp( $a->name, $b->name );
+    } );
+
+    $ordered = [];
+    foreach ( $core_order as $slug ) {
+        if ( isset( $core_map[ $slug ] ) ) {
+            $ordered[] = $core_map[ $slug ];
+        }
+    }
+
+    return array_merge( $ordered, $custom );
+}
+
+/**
+ * Build category links for an offer mega-menu column (shows categories, not individual products).
+ */
+function essenza_get_offer_column_items( string $offer_slug, bool $include_in_house = false, int $limit = 8 ): array {
+    $items       = [];
+    $offer_term  = get_term_by( 'slug', $offer_slug, 'product_cat' );
+    $offers_root = get_term_by( 'slug', 'offers', 'product_cat' );
+    $offers_id   = ( $offers_root && ! is_wp_error( $offers_root ) ) ? (int) $offers_root->term_id : 0;
+
+    $exclude_ids = [];
+    foreach ( essenza_get_offer_terms() as $ot ) {
+        $exclude_ids[] = (int) $ot->term_id;
+    }
+    if ( $offers_id ) {
+        $exclude_ids[] = $offers_id;
+    }
+    $uncat = get_term_by( 'slug', 'uncategorized', 'product_cat' );
+    if ( $uncat && ! is_wp_error( $uncat ) ) {
+        $exclude_ids[] = (int) $uncat->term_id;
+    }
+
+    $product_ids = get_posts( [
+        'post_type'      => 'product',
+        'post_status'    => 'publish',
+        'posts_per_page' => 50,
+        'orderby'        => 'date',
+        'order'          => 'DESC',
+        'fields'         => 'ids',
+        'tax_query'      => [
+            [
+                'taxonomy' => 'product_cat',
+                'field'    => 'slug',
+                'terms'    => $offer_slug,
+            ],
+        ],
+    ] );
+
+    if ( $include_in_house ) {
+        $in_house_ids = get_posts( [
+            'post_type'      => 'product',
+            'post_status'    => 'publish',
+            'posts_per_page' => 50,
+            'orderby'        => 'date',
+            'order'          => 'DESC',
+            'fields'         => 'ids',
+            'post__not_in'   => $product_ids ?: [ 0 ],
+            'meta_query'     => [
+                [
+                    'key'   => '_essenza_origin_type',
+                    'value' => 'in_house',
+                ],
+            ],
+        ] );
+        $product_ids = array_merge( $product_ids, $in_house_ids );
+    }
+
+    if ( ! empty( $product_ids ) ) {
+        $cat_terms = wp_get_object_terms( $product_ids, 'product_cat', [
+            'orderby' => 'name',
+            'order'   => 'ASC',
+        ] );
+        if ( ! is_wp_error( $cat_terms ) && ! empty( $cat_terms ) ) {
+            $seen_cats = [];
+            foreach ( $cat_terms as $cat ) {
+                $tid = (int) $cat->term_id;
+                if ( in_array( $tid, $exclude_ids, true ) || isset( $seen_cats[ $tid ] ) ) {
+                    continue;
+                }
+                $term_link = get_term_link( $cat );
+                if ( is_wp_error( $term_link ) ) {
+                    continue;
+                }
+                $seen_cats[ $tid ] = true;
+                $items[]           = [
+                    'label' => $cat->name,
+                    'url'   => add_query_arg( 'offer', $offer_slug, $term_link ),
+                ];
+                if ( count( $items ) >= $limit ) {
+                    break;
+                }
+            }
+        }
+    }
+
+    return [
+        'term'  => ( $offer_term && ! is_wp_error( $offer_term ) ) ? $offer_term : null,
+        'url'   => essenza_product_cat_url( $offer_slug ),
+        'items' => $items,
+    ];
+}
+
+/**
+ * Filter WooCommerce category archives when `?offer=<slug>` is present in the URL.
+ */
+function essenza_filter_archive_by_offer_param( $q ): void {
+    if ( is_admin() || empty( $_GET['offer'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+        return;
+    }
+    $offer_slug = sanitize_title( wp_unslash( $_GET['offer'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+    if ( ! $offer_slug ) {
+        return;
+    }
+
+    if ( 'in-stock-now' === $offer_slug ) {
+        $in_stock_ids = get_posts( [
+            'post_type'      => 'product',
+            'post_status'    => 'publish',
+            'posts_per_page' => -1,
+            'fields'         => 'ids',
+            'tax_query'      => [
+                [
+                    'taxonomy' => 'product_cat',
+                    'field'    => 'slug',
+                    'terms'    => 'in-stock-now',
+                ],
+            ],
+        ] );
+        $in_house_ids = get_posts( [
+            'post_type'      => 'product',
+            'post_status'    => 'publish',
+            'posts_per_page' => -1,
+            'fields'         => 'ids',
+            'meta_query'     => [
+                [
+                    'key'   => '_essenza_origin_type',
+                    'value' => 'in_house',
+                ],
+            ],
+        ] );
+        $merged_ids = array_values( array_unique( array_merge( $in_stock_ids, $in_house_ids ) ) );
+        $q->set( 'post__in', ! empty( $merged_ids ) ? $merged_ids : [ 0 ] );
+        return;
+    }
+
+    $tax_query   = (array) $q->get( 'tax_query' );
+    $tax_query[] = [
+        'taxonomy' => 'product_cat',
+        'field'    => 'slug',
+        'terms'    => $offer_slug,
+    ];
+    $q->set( 'tax_query', $tax_query );
+}
+add_action( 'woocommerce_product_query', 'essenza_filter_archive_by_offer_param' );
+
+/**
+ * Build the 5-Column OFFERS Mega-Menu Data Structure for header.php.
+ */
+function essenza_get_offers_menu_columns(): array {
+    $offers_id    = essenza_ensure_offers_taxonomy_tree();
+    $core_defs    = essenza_core_offer_definitions();
+    $core_slugs   = array_keys( $core_defs );
+    $all_terms    = essenza_get_offer_terms();
+    $custom_terms = array_values( array_filter( $all_terms, static function ( $t ) use ( $core_slugs ) {
+        return ! in_array( $t->slug, $core_slugs, true );
+    } ) );
+
+    return [
+        [
+            'slug'     => 'sale',
+            'label'    => 'SALE',
+            'view_all' => 'View All Sale →',
+            'data'     => essenza_get_offer_column_items( 'sale', false, 6 ),
+            'custom'   => [],
+        ],
+        [
+            'slug'     => 'clearance',
+            'label'    => 'CLEARANCE',
+            'view_all' => 'View All Clearance →',
+            'data'     => essenza_get_offer_column_items( 'clearance', false, 6 ),
+            'custom'   => [],
+        ],
+        [
+            'slug'     => 'in-stock-now',
+            'label'    => 'IN STOCK NOW',
+            'view_all' => 'View All In Stock →',
+            'data'     => essenza_get_offer_column_items( 'in-stock-now', true, 6 ),
+            'custom'   => [],
+        ],
+        [
+            'slug'     => 'new-arrivals',
+            'label'    => 'NEW ARRIVALS',
+            'view_all' => 'View All New Arrivals →',
+            'data'     => essenza_get_offer_column_items( 'new-arrivals', false, 6 ),
+            'custom'   => [],
+        ],
+        [
+            'slug'      => 'christmas',
+            'label'     => 'CHRISTMAS',
+            'view_all'  => 'View All Christmas →',
+            'data'      => essenza_get_offer_column_items( 'christmas', false, 4 ),
+            'custom'    => $custom_terms,
+            'offers_id' => $offers_id,
+        ],
+    ];
+}

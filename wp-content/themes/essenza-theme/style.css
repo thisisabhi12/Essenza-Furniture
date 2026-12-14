@@ -3502,8 +3502,8 @@ p.no-comments {
 .essenza-mega-group-title {
   display: block;
   font-family: var(--font-serif);
-  font-size: 16px;
-  font-weight: 700;
+  font-size: 17px !important;
+  font-weight: 700 !important;
   letter-spacing: 0.04em;
   text-transform: none !important;
   color: var(--color-dark) !important;
@@ -3526,19 +3526,19 @@ p.no-comments {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
 }
 
 .essenza-mega-list li a {
   display: block;
   font-family: var(--font-sans);
-  font-size: 13px !important;
-  font-weight: 400 !important;
+  font-size: 14.5px !important;
+  font-weight: 500 !important;
   letter-spacing: 0.01em !important;
   text-transform: none !important;
-  color: #4B5563 !important;
-  padding: 3px 0 !important;
-  line-height: 1.4;
+  color: #374151 !important;
+  padding: 4px 0 !important;
+  line-height: 1.45;
   transition: color 0.15s ease, transform 0.15s ease;
 }
 
@@ -3549,6 +3549,62 @@ p.no-comments {
 .essenza-mega-list li a:hover {
   color: var(--color-dark) !important;
   transform: translateX(3px);
+}
+
+/* OFFERS Mega-Menu Highlight & View-All Links */
+.essenza-offers-trigger {
+  color: #8B2635 !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.08em !important;
+  padding: 6px 12px !important;
+  border-radius: 4px;
+  background: linear-gradient(135deg, rgba(197, 160, 89, 0.14), rgba(139, 38, 53, 0.08));
+  border: 1px solid rgba(197, 160, 89, 0.45);
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.essenza-offers-trigger:hover,
+.essenza-mega-item.is-open .essenza-offers-trigger,
+.essenza-offers-trigger.current-menu-item {
+  color: #6E1A26 !important;
+  background: linear-gradient(135deg, rgba(197, 160, 89, 0.24), rgba(139, 38, 53, 0.14));
+  border-color: #C5A059;
+}
+
+.essenza-offers-col-title {
+  letter-spacing: 0.05em;
+  text-transform: uppercase !important;
+  font-size: 16px !important;
+  font-weight: 700 !important;
+  color: var(--color-dark) !important;
+}
+
+.essenza-offers-mega-menu .essenza-mega-list {
+  gap: 8px;
+}
+
+.essenza-offers-mega-menu .essenza-mega-list li a {
+  font-size: 14.5px !important;
+  font-weight: 500 !important;
+  line-height: 1.5;
+  padding: 4px 0 !important;
+  color: #374151 !important;
+}
+
+.essenza-mega-view-all {
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  color: #8B2635 !important;
+  margin-top: 6px;
+}
+
+.essenza-mega-view-all:hover {
+  color: #C5A059 !important;
+}
+
+.essenza-mega-empty a {
+  color: #9CA3AF !important;
+  font-style: italic;
 }
 
 /* Mobile Drawer Office Furniture Accordion */

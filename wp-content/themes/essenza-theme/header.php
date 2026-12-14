@@ -33,11 +33,79 @@
 
             <!-- Primary Luxury Navigation -->
             <?php
-            $office_cat_link = essenza_product_cat_url( 'office-furniture' );
+            $offers_cat_link  = essenza_product_cat_url( 'offers' );
+            $is_offers_active = function_exists( 'is_product_category' ) && is_product_category( 'offers' );
+            $offers_columns   = function_exists( 'essenza_get_offers_menu_columns' ) ? essenza_get_offers_menu_columns() : [];
+            $office_cat_link  = essenza_product_cat_url( 'office-furniture' );
             $is_office_active = function_exists( 'is_product_category' ) && is_product_category( 'office-furniture' );
-            $office_columns = essenza_get_office_furniture_menu_columns();
+            $office_columns   = essenza_get_office_furniture_menu_columns();
             ?>
             <nav class="essenza-nav" aria-label="<?php esc_attr_e('Primary Menu', 'essenza-theme'); ?>">
+                <div class="essenza-mega-item" id="essenza-offers-mega-item">
+                    <a href="<?php echo esc_url($offers_cat_link); ?>"
+                       class="essenza-mega-trigger essenza-offers-trigger<?php echo $is_offers_active ? ' current-menu-item' : ''; ?>"
+                       aria-expanded="false"
+                       aria-controls="essenza-offers-mega-menu">
+                        OFFERS
+                    </a>
+                    <div class="essenza-mega-menu essenza-offers-mega-menu" id="essenza-offers-mega-menu" role="region" aria-label="<?php esc_attr_e('Offers & Merchandising Categories', 'essenza-theme'); ?>">
+                        <div class="essenza-mega-inner essenza-container">
+                            <div class="essenza-mega-grid">
+                                <?php foreach ( $offers_columns as $col ) :
+                                    $col_url   = essenza_product_cat_url( $col['slug'] );
+                                    $col_items = $col['data']['items'] ?? [];
+                                    ?>
+                                    <div class="essenza-mega-col">
+                                        <div class="essenza-mega-group">
+                                            <a href="<?php echo esc_url( $col_url ); ?>" class="essenza-mega-group-title essenza-offers-col-title">
+                                                <?php echo esc_html( $col['label'] ); ?>
+                                            </a>
+                                            <ul class="essenza-mega-list">
+                                                <?php if ( ! empty( $col_items ) ) : ?>
+                                                    <?php foreach ( $col_items as $item ) : ?>
+                                                        <li>
+                                                            <a href="<?php echo esc_url( $item['url'] ); ?>">
+                                                                <?php echo esc_html( $item['label'] ); ?>
+                                                            </a>
+                                                        </li>
+                                                    <?php endforeach; ?>
+                                                <?php else : ?>
+                                                    <li class="essenza-mega-empty">
+                                                        <a href="<?php echo esc_url( $col_url ); ?>">
+                                                            <?php esc_html_e( 'Explore curated pieces', 'essenza-theme' ); ?>
+                                                        </a>
+                                                    </li>
+                                                <?php endif; ?>
+                                                <li>
+                                                    <a href="<?php echo esc_url( $col_url ); ?>" class="essenza-mega-view-all">
+                                                        <?php echo esc_html( $col['view_all'] ); ?>
+                                                    </a>
+                                                </li>
+                                            </ul>
+                                        </div>
+
+                                        <?php if ( ! empty( $col['custom'] ) ) : ?>
+                                            <div class="essenza-mega-group">
+                                                <a href="<?php echo esc_url( $offers_cat_link ); ?>" class="essenza-mega-group-title essenza-offers-col-title">
+                                                    <?php esc_html_e( 'CUSTOM OFFERS', 'essenza-theme' ); ?>
+                                                </a>
+                                                <ul class="essenza-mega-list">
+                                                    <?php foreach ( $col['custom'] as $custom_term ) : ?>
+                                                        <li>
+                                                            <a href="<?php echo esc_url( essenza_product_cat_url( $custom_term->slug ) ); ?>">
+                                                                <?php echo esc_html( $custom_term->name ); ?>
+                                                            </a>
+                                                        </li>
+                                                    <?php endforeach; ?>
+                                                </ul>
+                                            </div>
+                                        <?php endif; ?>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    </div>
+                </div>
                 <a href="<?php echo esc_url(wc_get_page_permalink('shop')); ?>">All Furniture</a>
                 <a href="<?php echo esc_url(home_url('/#living')); ?>">Living</a>
                 <a href="<?php echo esc_url(home_url('/#dining')); ?>">Dining</a>
@@ -153,6 +221,48 @@
             <button type="button" class="essenza-drawer-close" id="essenza-mobile-drawer-close" aria-label="<?php esc_attr_e('Close Menu', 'essenza-theme'); ?>">&times;</button>
         </div>
         <nav class="essenza-mobile-nav" aria-label="<?php esc_attr_e('Mobile Primary Menu', 'essenza-theme'); ?>">
+            <div class="essenza-mobile-accordion">
+                <div class="essenza-mobile-acc-row">
+                    <a href="<?php echo esc_url($offers_cat_link); ?>" class="essenza-offers-trigger<?php echo $is_offers_active ? ' current-menu-item' : ''; ?>">OFFERS</a>
+                    <button type="button" class="essenza-mobile-acc-toggle" id="essenza-mobile-offers-toggle" aria-expanded="false" aria-controls="essenza-mobile-offers-panel" aria-label="<?php esc_attr_e('Toggle Offers Categories', 'essenza-theme'); ?>">+</button>
+                </div>
+                <div class="essenza-mobile-acc-panel" id="essenza-mobile-offers-panel" hidden>
+                    <?php foreach ( $offers_columns as $col ) :
+                        $col_url   = essenza_product_cat_url( $col['slug'] );
+                        $col_items = $col['data']['items'] ?? [];
+                        ?>
+                        <div class="essenza-mobile-acc-group">
+                            <a href="<?php echo esc_url( $col_url ); ?>" class="essenza-mobile-acc-group-title">
+                                <?php echo esc_html( $col['label'] ); ?>
+                            </a>
+                            <div class="essenza-mobile-acc-links">
+                                <?php foreach ( $col_items as $item ) : ?>
+                                    <a href="<?php echo esc_url( $item['url'] ); ?>">
+                                        <?php echo esc_html( $item['label'] ); ?>
+                                    </a>
+                                <?php endforeach; ?>
+                                <a href="<?php echo esc_url( $col_url ); ?>" class="essenza-mega-view-all">
+                                    <?php echo esc_html( $col['view_all'] ); ?>
+                                </a>
+                            </div>
+                        </div>
+                        <?php if ( ! empty( $col['custom'] ) ) : ?>
+                            <div class="essenza-mobile-acc-group">
+                                <a href="<?php echo esc_url( $offers_cat_link ); ?>" class="essenza-mobile-acc-group-title">
+                                    <?php esc_html_e( 'CUSTOM OFFERS', 'essenza-theme' ); ?>
+                                </a>
+                                <div class="essenza-mobile-acc-links">
+                                    <?php foreach ( $col['custom'] as $custom_term ) : ?>
+                                        <a href="<?php echo esc_url( essenza_product_cat_url( $custom_term->slug ) ); ?>">
+                                            <?php echo esc_html( $custom_term->name ); ?>
+                                        </a>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                        <?php endif; ?>
+                    <?php endforeach; ?>
+                </div>
+            </div>
             <a href="<?php echo esc_url(wc_get_page_permalink('shop')); ?>">All Furniture</a>
             <a href="<?php echo esc_url(home_url('/#living')); ?>">Living</a>
             <a href="<?php echo esc_url(home_url('/#dining')); ?>">Dining</a>
@@ -221,42 +331,50 @@
             }
         });
 
-        var officeToggle = document.getElementById('essenza-mobile-office-toggle');
-        var officePanel  = document.getElementById('essenza-mobile-office-panel');
-        if (officeToggle && officePanel) {
-            officeToggle.addEventListener('click', function(e) {
+        function bindMobileAccordion(toggleId, panelId) {
+            var accToggle = document.getElementById(toggleId);
+            var accPanel  = document.getElementById(panelId);
+            if (!accToggle || !accPanel) return;
+            accToggle.addEventListener('click', function(e) {
                 e.preventDefault();
                 e.stopPropagation();
-                var expanded = officeToggle.getAttribute('aria-expanded') === 'true';
-                officeToggle.setAttribute('aria-expanded', expanded ? 'false' : 'true');
-                officeToggle.textContent = expanded ? '+' : '−';
-                officePanel.hidden = expanded;
+                var expanded = accToggle.getAttribute('aria-expanded') === 'true';
+                accToggle.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+                accToggle.textContent = expanded ? '+' : '−';
+                accPanel.hidden = expanded;
             });
         }
+        bindMobileAccordion('essenza-mobile-offers-toggle', 'essenza-mobile-offers-panel');
+        bindMobileAccordion('essenza-mobile-office-toggle', 'essenza-mobile-office-panel');
 
-        var megaItem    = document.getElementById('essenza-office-mega-item');
-        var megaTrigger = megaItem ? megaItem.querySelector('.essenza-mega-trigger') : null;
-        if (megaItem && megaTrigger) {
+        var megaItems = Array.prototype.slice.call(document.querySelectorAll('.essenza-mega-item'));
+        function closeAllMegaMenus(exceptItem) {
+            megaItems.forEach(function(item) {
+                if (exceptItem && item === exceptItem) return;
+                item.classList.remove('is-open');
+                var trig = item.querySelector('.essenza-mega-trigger');
+                if (trig) trig.setAttribute('aria-expanded', 'false');
+            });
+        }
+        megaItems.forEach(function(megaItem) {
+            var megaTrigger = megaItem.querySelector('.essenza-mega-trigger');
+            if (!megaTrigger) return;
             megaTrigger.addEventListener('click', function(e) {
                 if (window.innerWidth > 992 && !megaItem.classList.contains('is-open')) {
                     e.preventDefault();
+                    closeAllMegaMenus(megaItem);
                     megaItem.classList.add('is-open');
                     megaTrigger.setAttribute('aria-expanded', 'true');
                 }
             });
-            document.addEventListener('click', function(e) {
-                if (!megaItem.contains(e.target)) {
-                    megaItem.classList.remove('is-open');
-                    megaTrigger.setAttribute('aria-expanded', 'false');
-                }
-            });
-            document.addEventListener('keydown', function(e) {
-                if (e.key === 'Escape') {
-                    megaItem.classList.remove('is-open');
-                    megaTrigger.setAttribute('aria-expanded', 'false');
-                }
-            });
-        }
+        });
+        document.addEventListener('click', function(e) {
+            var insideAny = megaItems.some(function(item) { return item.contains(e.target); });
+            if (!insideAny) closeAllMegaMenus(null);
+        });
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') closeAllMegaMenus(null);
+        });
     })();
     </script>
 
